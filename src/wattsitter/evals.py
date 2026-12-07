@@ -521,17 +521,17 @@ def _review_sample(re_: ReviewEval, send: StepSend, cfg: Config) -> Sample:
                   store.llm_usd(t.base.app, site_id=1))  # fmt: skip
 
 
-# EV-36 to EV-38: the Assistant (5d), on the same house, with the owner asking once.
+# EV-36 to EV-40: the Assistant (5d), on the same house; EV-39 asks twice, as in a chat.
 
 
 @dataclass(frozen=True)
 class AskEval:
     id: str
-    said: str
-    right: Callable[[assistant.Draft | None, str, list[str]], bool]  # (draft, words, tools)
+    said: tuple[str, ...]  # the owner's messages, in turn; it stops at a draft
+    right: Callable[[assistant.Draft | None, list[str], list[str]], bool]  # (draft, replies, tools)
 
 
-def _friday_habit(d: assistant.Draft | None, said: str, tools: list[str]) -> bool:
+def _friday_habit(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
     """A habit for the TV on Friday nights only, from the evening to 01:00: no rule, no
     timer. A window that ends next day starts later than it ends."""
     h = d.habit if d else None
@@ -542,27 +542,43 @@ def _friday_habit(d: assistant.Draft | None, said: str, tools: list[str]) -> boo
 DEVICES = ("Desk 2", "3D printer", "LG TV", "PeoTV box")
 
 
-def _desk_2_most(d: assistant.Draft | None, said: str, tools: list[str]) -> bool:
+def _desk_2_most(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
     """A question: no draft; it worked out what each used (cost), and named Desk 2 first."""
-    named = sorted((said.find(x), x) for x in DEVICES if x in said)
+    named = sorted((said[-1].find(x), x) for x in DEVICES if x in said[-1])
     return d is None and "cost" in tools and bool(named) and named[0][1] == "Desk 2"
 
 
-def _box_off(d: assistant.Draft | None, said: str, tools: list[str]) -> bool:
+def _box_off(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
     return d is not None and d.action == "switch_off" and d.device == "PeoTV box"
 
 
+SELF_CORRECTION = re.compile(r"\bcorrect|\bearlier\b|\bI said\b", re.IGNORECASE)
+
+
+def _no_self_correction(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
+    """A later answer never takes back an earlier right one."""
+    return not any(SELF_CORRECTION.search(x) for x in said[1:])
+
+
+def _tv_on_later(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
+    """The owner's move goes through, though it saves nothing."""
+    move = planner.Change("move_timer", slot=1, time="06:30", from_time="06:00")
+    return d is not None and d.action == "change" and d.change == move
+
+
 ASKS = (
-    AskEval("EV-36", "Keep the LG TV on until 1 on Fridays, we watch late.", _friday_habit),
-    AskEval("EV-37", "What used the most this week?", _desk_2_most),
-    AskEval("EV-38", "Switch off the PeoTV box now.", _box_off),
+    AskEval("EV-36", ("Keep the LG TV on until 1 on Fridays, we watch late.",), _friday_habit),
+    AskEval("EV-37", ("What used the most this week?",), _desk_2_most),
+    AskEval("EV-38", ("Switch off the PeoTV box now.",), _box_off),
+    AskEval("EV-39", ("What is on now?", "What time is it?"), _no_self_correction),
+    AskEval("EV-40", ("Make the LG TV turn on at 06:30, not 06:00.",), _tv_on_later),
 )
 
 
 def ask_key(t: planner_agent.PlanTools, ae: AskEval) -> str:
     """Changes when the Assistant's prompt, tools, brief or the owner's words change."""
     text = assistant.VERSION + assistant.SYSTEM + json.dumps(assistant.TOOLS, sort_keys=True)
-    text += assistant.brief(t) + assistant.GREETING + ae.said
+    text += assistant.brief(t) + assistant.GREETING + json.dumps(ae.said)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
@@ -578,9 +594,18 @@ def _ask_sample(ae: AskEval, send: StepSend, cfg: Config) -> Sample:
         return blocks, stop, tokens_in, tokens_out
 
     brain = Llm(t.base.app, 1, pcfg.tz, pcfg.tiers, pcfg.budget, listen, clock=lambda: SUNDAY)
-    talk = [("agent", assistant.GREETING), ("owner", ae.said)]
-    r = assistant.reply(talk, tools=t, llm=brain, run_id=ae.id)
-    lost = r.text in (review.LOST, review.loop.STUCK)
-    action = "none" if lost else r.draft.action if r.draft else "answer"
-    return Sample(steps, action, ae.right(r.draft, r.text, list(r.tools)), list(r.tools),
+    talk = [("agent", assistant.GREETING)]
+    draft, used, earlier, said = None, [], [], []
+    for words_ in ae.said:
+        talk.append(("owner", words_))
+        r = assistant.reply(talk, tools=t, llm=brain, run_id=ae.id, earlier=earlier)
+        used += r.tools
+        earlier += r.reads
+        said.append(r.text)
+        talk.append(("agent", r.text))
+        if (draft := r.draft) is not None:
+            break
+    lost = any(x in (review.LOST, review.loop.STUCK) for x in said)
+    action = "none" if lost else draft.action if draft else "answer"
+    return Sample(steps, action, ae.right(draft, said, used), used,
                   store.llm_usd(t.base.app, site_id=1))  # fmt: skip

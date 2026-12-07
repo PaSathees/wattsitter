@@ -27,7 +27,7 @@ from wattsitter.agents.planner import PlanTools
 from wattsitter.devices.base import day_bits, days_words, describe
 from wattsitter.llm import Llm
 
-VERSION = "assistant-v2"  # change it with any change to SYSTEM or the tools
+VERSION = "assistant-v3"  # change it with any change to SYSTEM or the tools
 TIER = "small"
 TEXT_MAX = 200  # characters in a habit's words: they go into later prompts
 ACTIONS = ("habit", "change", "anyway", "switch_off")
@@ -170,7 +170,7 @@ def try_change(raw: dict[str, Any], t: PlanTools) -> str:
         plug, _, change = review.build_change(raw, t)
     except (KeyError, TypeError, ValueError) as err:
         return f"Error: {err}"
-    r, bad = review.checked(t, plug, change)
+    r, bad = review.checked(t, plug, change, asked=True)
     head = f"{review.in_words(t, plug, change)}: {r.text()}"
     if bad:
         return f"{head} Not allowed: {bad}."
@@ -195,7 +195,7 @@ def parse(raw: dict[str, Any], t: PlanTools) -> Draft:
             raise ValueError(f"{name} must always run, so it is never switched off")
         return Draft("switch_off", plug, name, f"Switch {name} off now")
     _, _, change = review.build_change(raw, t)
-    r, bad = review.checked(t, plug, change)
+    r, bad = review.checked(t, plug, change, asked=True)
     if bad:
         raise ValueError(f"not allowed: {bad}")
     if action == "change" and not planner.ready(r):

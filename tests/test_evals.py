@@ -2,10 +2,11 @@
 
 import json
 import re
+from dataclasses import replace
 
 import pytest
 
-from wattsitter import cli, evals
+from wattsitter import cli, evals, planner
 from wattsitter.agents import housemate, review, setup
 from wattsitter.house import Card
 
@@ -57,7 +58,7 @@ class Wise:
 
 
 def ask_reply(said, messages):
-    """The Assistant's right answers: a Friday habit, Desk 2, the box switched off."""
+    """The Assistant's right answers: a Friday habit, Desk 2, the box off, the TV on later."""
     said = said.split("The owner says:")[-1]  # not the brief, which names every device
     base = {"device": "LG TV", "kind": "", "timer": 0, "time": "", "off": "", "on": "",
             "days": [], "start": "", "end": "", "text": "", "message": "Here it is."}  # fmt: skip
@@ -66,6 +67,8 @@ def ask_reply(said, messages):
                 "text": "Late TV"}  # fmt: skip
     elif "PeoTV" in said:
         args = {**base, "action": "switch_off", "device": "PeoTV box"}
+    elif "06:30" in said:
+        args = {**base, "action": "change", "kind": "move_timer", "timer": 1, "time": "06:30"}
     else:
         read = any(isinstance(m["content"], list) for m in messages)
         return ([{"type": "text", "text": "Desk 2 used the most."}] if read else
@@ -116,7 +119,7 @@ GROUPS = {"housemate": (*ids(evals.LIVE), evals.SETUP_ID), "plans": ids(evals.PL
 @pytest.fixture
 def light(monkeypatch):
     """Only the housemate's cases: enough to test recording, replay and the CLI, at a
-    fraction of the cost of all 13."""
+    fraction of the cost of all 15."""
     for g in ("PLANS", "ASKS", "REVIEWS"):
         monkeypatch.setattr(evals, g, ())
 
@@ -240,7 +243,7 @@ def test_the_recorded_live_steps_still_pass(group):  # free on every commit
 
 def test_every_case_is_in_a_group_and_recorded():
     every = [i for g in GROUPS.values() for i in g]
-    assert len(every) == 13 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
+    assert len(every) == 15 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
 
 
 def test_ev13_is_a_new_tv_on_real_readings():
@@ -301,9 +304,32 @@ def test_the_ask_cases_need_the_right_window_and_answer():
                                habit=house.Habit("Late TV", days, start, end, "chat"))  # fmt: skip
 
     friday, most = evals.ASKS[0].right, evals.ASKS[1].right
-    assert friday(habit("0000010", "19:00", "01:00"), "", [])
-    assert not friday(habit("0000010", "00:00", "01:00"), "", [])  # Thursday night
-    assert not friday(habit("1111111", "19:00", "01:00"), "", [])  # every day
-    assert most(None, "Desk 2 used the most; then the LG TV.", ["cost"])
-    assert not most(None, "The LG TV used the most; Desk 2 used less.", ["cost"])
-    assert not most(None, "Desk 2 used the most.", [])  # never worked it out
+    assert friday(habit("0000010", "19:00", "01:00"), [""], [])
+    assert not friday(habit("0000010", "00:00", "01:00"), [""], [])  # Thursday night
+    assert not friday(habit("1111111", "19:00", "01:00"), [""], [])  # every day
+    assert most(None, ["Desk 2 used the most; then the LG TV."], ["cost"])
+    assert not most(None, ["The LG TV used the most; Desk 2 used less."], ["cost"])
+    assert not most(None, ["Desk 2 used the most."], [])  # never worked it out
+
+
+def test_a_later_answer_never_corrects_an_earlier_one():
+    """EV-39: chat 9 on the hub, 2026-12-05: right answers "corrected" three times."""
+    case = next(e for e in evals.ASKS if e.id == "EV-39")
+    assert len(case.said) == 2
+    assert case.right(None, ["Desk 2 is on, 25 W.", "It is 02:30 on Sunday."], [])
+    for wrong in ("I need to correct my earlier answer: it is 02:30.",
+                  "It is 02:30. Also, the readings I gave earlier weren't checked.",
+                  "It is 02:30, not 02:29 as I said earlier."):  # fmt: skip
+        assert not case.right(None, ["Desk 2 is on.", wrong], [])
+
+
+def test_the_owner_can_move_a_timer_that_saves_nothing():
+    """EV-40: the LG TV on at 06:30, not 06:00: it saves nothing, but the owner asked."""
+    from wattsitter.agents import assistant
+
+    case = next(e for e in evals.ASKS if e.id == "EV-40")
+    move = planner.Change("move_timer", slot=1, time="06:30", from_time="06:00")
+    draft = assistant.Draft("change", "Plug-3", "LG TV", "x", move)
+    assert case.right(draft, ["Here it is."], ["try_change"])
+    assert not case.right(None, ["I can't: it would not save power."], ["try_change"])
+    assert not case.right(replace(draft, change=replace(move, time="07:00")), [""], [])

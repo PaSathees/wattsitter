@@ -22,6 +22,11 @@ SAYS = "\n\nThe owner says: "  # between the brief and the first question
 MAX_TURNS = 20  # the latest messages the model sees, after the greeting: a long chat stays cheap
 LOST = "Sorry, I lost my words there. Could you say that again?"
 STUCK = "Sorry, I could not finish that. Could you say it another way?"
+# Your old replies come without the readings behind them, and the time moves on. Without
+# this the model "corrected" right answers (Ask chat 9 on the hub, 2026-12-05).
+EARLIER_REPLIES = ("Your earlier replies in this chat were checked against what you read"
+                   " then. Readings and the time move on since: never correct an earlier"
+                   " reply. Read again if you need numbers for now.")  # fmt: skip
 
 Event = Callable[[str, str], None]  # (kind, text): "step", "text" as the reply streams
 
@@ -181,7 +186,7 @@ def asked(name: str, args: dict[str, Any]) -> str:
 def _messages(talk: list[tuple[str, str]], first: str, earlier: Sequence[tuple[str, str]]
               ) -> list[dict[str, Any]]:  # fmt: skip
     """The chat as model messages. The first holds the brief, what was read before in this
-    chat, and the greeting, which code wrote."""
+    chat, the greeting, which code wrote, and once it has replied, EARLIER_REPLIES."""
     head = f"{first}\n\nYou opened the chat with: {talk[0][1]}"
     if earlier:
         head += "\n\nWhat you read earlier in this chat (still true):\n" + "\n\n".join(
@@ -190,6 +195,8 @@ def _messages(talk: list[tuple[str, str]], first: str, earlier: Sequence[tuple[s
     later = talk[1:][-MAX_TURNS:]
     if later and later[0][0] != "owner":  # the model's first message is always the owner's
         later = later[1:]
+    if any(role != "owner" for role, _ in later):
+        head += f"\n\n{EARLIER_REPLIES}"
     for role, text in later:
         kind = "user" if role == "owner" else "assistant"
         if not messages:

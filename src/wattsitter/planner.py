@@ -220,8 +220,10 @@ def _span(change: Change, timers: Sequence[Timer]) -> str:
 
 
 def check_item(change: Change, *, device: Device, card: Card, timers: Sequence[Timer],
-               timers_on: bool, result: WhatIf, refused: Sequence[str]) -> str | None:  # fmt: skip
-    """Why a plan item may not reach the owner, or None. Cheap checks first."""
+               timers_on: bool, result: WhatIf, refused: Sequence[str],
+               asked: bool = False) -> str | None:  # fmt: skip
+    """Why a plan item may not reach the owner, or None. Cheap checks first. asked: the owner
+    asked for this change, so it need not save anything; every other check still holds."""
     name = device.name
     if device.access != "write":
         return (f"access: {name} is set to {device.access}. A plan item needs write, set by"
@@ -242,7 +244,7 @@ def check_item(change: Change, *, device: Device, card: Card, timers: Sequence[T
     if result.used_days > DISCUSS_DAYS:
         return (f"used: {name} was in use in the new off time on {result.used_days} of"
                 f" {result.seen_days} days")  # fmt: skip
-    if result.net_kwh < SMALL:
+    if result.net_kwh < SMALL and not asked:
         return "no saving: it would not use less"
     return None
 

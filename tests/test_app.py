@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_cli import EXAMPLE
+from tests.test_review import NO_PICK, unscripted_pick
 from wattsitter import app as web
 from wattsitter import config, notify, store
 from wattsitter.house import Card
@@ -197,6 +198,8 @@ def speaks(*steps):
     left = list(steps)
 
     def send(*, tier, system, messages, tools, on_text=None):
+        if unscripted_pick(tools, left):
+            return NO_PICK, "tool_use", 100, 10
         blocks = left.pop(0)
         for b in blocks:
             if b["type"] == "text" and on_text:

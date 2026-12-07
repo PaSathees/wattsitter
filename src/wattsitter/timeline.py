@@ -34,6 +34,7 @@ class Post:
     chat: str = ""  # a chat's kind: assistant, review (plan talk) or setup
     title: str = ""  # a notice's own title, e.g. "This week's plan: 3 changes"
     turns: tuple[tuple[str, str, datetime], ...] = ()  # a chat's messages: (role, text, when)
+    chat_id: int = 0  # a chat's id; 0: not a chat
 
 
 @dataclass(frozen=True)
@@ -55,10 +56,28 @@ def posts(app: Connection, *, site_id: int, now: datetime, since: datetime) -> l
     found += _decided(app, site_id, now, since)
     for cid, kind, mac, turns in store.chats_between(app, site_id=site_id, since=since,
                                                      until=now):  # fmt: skip
-        first = next(at for role, _, at in turns if role == "owner")
-        found.append(Post(first, CHAT_BY[kind], "chat", mac, "", f"/activity/chats/{cid}",
-                          chat=kind, turns=tuple(turns)))  # fmt: skip
+        for part in _parts(kind, turns):
+            found.append(Post(part[0][2], CHAT_BY[kind], "chat", mac, "", f"/activity/chats/"
+                              f"{cid}", chat=kind, turns=part, chat_id=cid))  # fmt: skip
     return sorted(found, key=lambda p: p.at)
+
+
+Said = tuple[str, str, datetime]  # one message: (role, text, when)
+
+
+def _parts(kind: str, turns: list[Said]) -> list[tuple[Said, ...]]:
+    """A chat in parts: each message of the owner with the replies after it, so each part
+    shows at its own time. The Ask chat's greeting goes: code wrote it, and it is the same
+    each time. Setup and plan talk keep their first words, which the owner answers."""
+    parts: list[list[Said]] = [[]]
+    for turn in turns:
+        if turn[0] == "owner" and any(role == "owner" for role, _, _ in parts[-1]):
+            parts.append([])
+        parts[-1].append(turn)
+    if kind == "assistant":  # chats_between gives only chats the owner wrote in
+        first = parts[0]
+        parts[0] = first[next(i for i, (role, _, _) in enumerate(first) if role == "owner") :]
+    return [tuple(p) for p in parts]
 
 
 def _link(n: store.Notice) -> str:
@@ -75,7 +94,7 @@ def _decided(app: Connection, site_id: int, now: datetime, since: datetime,
     for item, reason, again in store.decided_items(app, site_id=site_id, mac=mac):
         at = datetime.fromisoformat(item.decided)
         if since <= at <= now:
-            what = f"{item.was} to {item.becomes}" if item.was else item.becomes
+            what = f"{item.was} → {item.becomes}" if item.was else item.becomes
             text = f"{DECIDED[item.status]} {what}" + (f": {reason}" if reason else "")
             found.append(Post(at, "you", "decided", item.plug_mac,
                               text + (AGAIN if again else ""), "/plan"))  # fmt: skip
@@ -94,17 +113,18 @@ def entries(app: Connection, *, site_id: int, now: datetime, since: datetime,
     return sorted(found, key=lambda e: e.at, reverse=True)
 
 
-def say(found: list[Entry], *, names: Mapping[str, str], since: datetime, tz: str) -> str:
-    """The newest LIMIT entries as lines for the model, with the time and the device."""
+def say(found: list[Entry], *, names: Mapping[str, str], since: datetime, tz: str,
+        most: int = LIMIT) -> str:  # fmt: skip
+    """The newest `most` entries as lines for the model, with the time and the device."""
     zone = ZoneInfo(tz)
     start = f"{since.astimezone(zone):%a %d %b %H:%M}"
     if not found:
         return f"Nothing noted since {start}."
     lines = [f"Since {start}, newest first:"] + [
         f"{e.at.astimezone(zone):%a %d %b %H:%M} · {_place(e.mac, names)} · {e.text}"
-        for e in found[:LIMIT]
+        for e in found[:most]
     ]
-    if (more := len(found) - LIMIT) > 0:
+    if (more := len(found) - most) > 0:
         lines.append(f"{more} older not shown.")  # a later since shows fewer, never these
     return "\n".join(lines)
 

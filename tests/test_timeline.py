@@ -44,7 +44,7 @@ def recall(t, device="LG TV", since=""):
 def test_recall_gives_a_devices_week_newest_first(t):
     assert recall(t) == (
         "Since Sun 08 Nov 02:30, newest first:\n"
-        "Sun 15 Nov 01:30 · LG TV · You said Not now to Off at 01:00, every day to Off at"
+        "Sun 15 Nov 01:30 · LG TV · You said Not now to Off at 01:00, every day → Off at"
         " 23:30, every day: We watch late at weekends.\n"
         f"Sun 15 Nov 00:30 · LG TV · Housemate noted: {MISS}"
     )
@@ -53,7 +53,7 @@ def test_recall_gives_a_devices_week_newest_first(t):
 def test_recall_with_no_device_gives_the_whole_home(t):
     said = recall(t, device="")
     assert said.splitlines()[1:] == [
-        "Sun 15 Nov 01:30 · LG TV · You said Not now to Off at 01:00, every day to Off at"
+        "Sun 15 Nov 01:30 · LG TV · You said Not now to Off at 01:00, every day → Off at"
         " 23:30, every day: We watch late at weekends.",
         f"Sun 15 Nov 00:30 · LG TV · Housemate noted: {MISS}",
         "Sat 14 Nov 23:30 · Desk 2 · Housemate noted: Desk 2 was left on.",
@@ -89,7 +89,7 @@ def test_done_and_failed_changes_are_there_too(t):
     store.decide_item(t.base.app, item_id=box.id, status="done", now=evals.SUNDAY - HOUR)
     store.decide_item(t.base.app, item_id=printer.id, status="failed", now=evals.SUNDAY - HOUR)
     said = recall(t, device="")
-    assert "PeoTV box · You used: On at 06:00, every day to On at 09:30, every day" in said
+    assert "PeoTV box · You used: On at 06:00, every day → On at 09:30, every day" in said
     assert "3D printer · The change failed: Switch it off" in said
 
 
@@ -111,7 +111,7 @@ def test_a_device_no_longer_set_up_is_still_named():
 def test_the_assistant_has_recall_and_reads_it_fresh_each_time():
     assert "recall" in [x["name"] for x in assistant.TOOLS]
     assert assistant.STEPS["recall"] == "looking back at what happened"
-    assert assistant.VERSION == "assistant-v4"
+    assert assistant.VERSION == "assistant-v5"
 
 
 def test_posts_gather_every_source_oldest_first(t):
@@ -133,12 +133,42 @@ def test_posts_gather_every_source_oldest_first(t):
         ("quiet", "housemate"), ("plan", "planner"), ("note", "housemate"),
         ("note", "housemate"), ("decided", "you"), ("chat", "assistant")]  # fmt: skip
     assert (got[0].text, got[0].link) == ("Fridge drew more.", "/activity/runs/event:7")
-    assert got[-1].turns == (("agent", "Ask me.", now - 30 * minute),
-                             ("owner", "What is on?", now - 29 * minute),
-                             ("agent", "Desk 2.", now - 28 * minute))  # fmt: skip
+    assert got[-1].turns == (
+        ("owner", "What is on?", now - 29 * minute),
+        ("agent", "Desk 2.", now - 28 * minute),
+    )  # no greeting: code's
     assert (got[-1].at, got[-1].link, got[-1].chat) == (
         now - 29 * minute,
         f"/activity/chats/{chat}",
         "assistant",
     )
     assert got[1].link == "/plan" and got[4].text.startswith("You said Not now to")
+
+
+def test_a_chat_shows_as_one_post_for_each_message_of_the_owner(t):
+    """A chat that goes on for hours shows each question at its own time, with its replies,
+    so a note made between them sits between them."""
+    app, now = t.base.app, evals.SUNDAY
+    chat = store.open_assistant(app, site_id=1, now=now - 9 * HOUR)
+    for role, text, back in [("agent", "Ask me.", 9), ("owner", "Is it on?", 8),
+                             ("agent", "Yes.", 8), ("agent", "And Desk 2 too.", 8),
+                             ("owner", "And now?", 1), ("agent", "Off now.", 1)]:  # fmt: skip
+        store.add_turn(app, chat_id=chat, site_id=1, role=role, text=text, now=now - back * HOUR)
+    got = [p for p in timeline.posts(app, site_id=1, now=now, since=now - timedelta(days=1))
+           if p.kind == "chat"]  # fmt: skip
+    assert [(p.at, [x for _, x, _ in p.turns]) for p in got] == [
+        (now - 8 * HOUR, ["Is it on?", "Yes.", "And Desk 2 too."]),
+        (now - HOUR, ["And now?", "Off now."])]  # fmt: skip
+    assert {p.chat_id for p in got} == {chat}
+
+
+def test_a_setup_chat_keeps_its_first_question(t):
+    """Setup and plan talk open with words the owner answers, so they stay."""
+    app, now = t.base.app, evals.SUNDAY
+    chat = store.open_review(app, site_id=1, plan_id=1, item_id=None, now=now - 2 * HOUR)
+    store.add_turn(app, chat_id=chat, site_id=1, role="agent", text="Three changes. Ask me.",
+                   now=now - 2 * HOUR)  # fmt: skip
+    store.add_turn(app, chat_id=chat, site_id=1, role="owner", text="Why?", now=now - HOUR)
+    got = [p for p in timeline.posts(app, site_id=1, now=now, since=now - timedelta(days=1))
+           if p.kind == "chat"]  # fmt: skip
+    assert [x for _, x, _ in got[0].turns] == ["Three changes. Ask me.", "Why?"]

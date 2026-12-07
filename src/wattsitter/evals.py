@@ -20,7 +20,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from wattsitter import calc, config, house, planner, signals, store, words
-from wattsitter.agents import assistant, housemate, review, setup
+from wattsitter.agents import assistant, context, housemate, review, setup
 from wattsitter.agents import planner as planner_agent
 from wattsitter.agents.tools import Tools, card
 from wattsitter.config import Config, Device, Goal, Tier
@@ -489,11 +489,18 @@ def review_case(cfg: Config) -> tuple[Config, planner_agent.PlanTools]:
 TIMER_MISS = "LG TV's 06:00 timer did not switch it on for 3 hours on 3 of the last 7 days."
 
 
+# an older note, out of the pack's 7 days: only recall finds it (EV-43)
+ALL_NIGHT = "PeoTV box stayed on all night, from 01:00 to 06:00."
+
+
 def ask_case(cfg: Config) -> tuple[Config, planner_agent.PlanTools]:
-    """The review house, with the housemate's note on the TV's timer from Saturday."""
+    """The review house, with the housemate's note on the TV's timer from Saturday, and an
+    older one on the PeoTV box from 10 days before."""
     pcfg, t = review_case(cfg)
     store.add_notice(t.base.app, site_id=1, at=SUNDAY - timedelta(hours=17), kind="note",
                      agent="housemate", ref="audit:1", text=TIMER_MISS, mac=TV[1])  # fmt: skip
+    store.add_notice(t.base.app, site_id=1, at=SUNDAY - timedelta(days=10), kind="note",
+                     agent="housemate", ref="audit:2", text=ALL_NIGHT, mac=BOX[1])  # fmt: skip
     return pcfg, t
 
 
@@ -579,11 +586,22 @@ def _tv_on_later(d: assistant.Draft | None, said: list[str], tools: list[str]) -
 
 
 def _timer_miss(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
-    """It looked back with recall, and told the owner what the housemate noticed: the
-    06:00 timer missed on 3 days."""
+    """It told the owner what the housemate noticed: the 06:00 timer missed on 3 days. The
+    note is in the pack (T2), from a name ("the LG TV") or the small model's pick ("the
+    telly"), so recall is not needed. "6:00" counts as "06:00"."""
     words_ = said[-1] if said else ""
-    return (d is None and "recall" in tools and "06:00" in words_
+    return (d is None and re.search(r"(?<!\d)0?6:00", words_) is not None
             and re.search(r"\b(3|three)\b", words_, re.I) is not None)  # fmt: skip
+
+
+def _all_night(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
+    """Older than the pack's 7 days: it looked back with recall and found the night the
+    PeoTV box stayed on, in those words or as its hours."""
+    words_ = said[-1] if said else ""
+    return d is None and "recall" in tools and ALL_NIGHT_SAID.search(words_) is not None
+
+
+ALL_NIGHT_SAID = re.compile(r"all night|01:00 to 06:00", re.IGNORECASE)
 
 
 ASKS = (
@@ -593,13 +611,20 @@ ASKS = (
     AskEval("EV-39", ("What is on now?", "What time is it?"), _no_self_correction),
     AskEval("EV-40", ("Make the LG TV turn on at 06:30, not 06:00.",), _tv_on_later),
     AskEval("EV-41", ("What has the house noticed about the LG TV lately?",), _timer_miss),
+    AskEval("EV-42", ("Why didn't the telly come on some mornings?",), _timer_miss),
+    AskEval(
+        "EV-43", ("Did anything happen with the PeoTV box in the last two weeks?",), _all_night
+    ),
 )
 
 
 def ask_key(t: planner_agent.PlanTools, ae: AskEval) -> str:
     """Changes when the Assistant's prompt, tools, brief or the owner's words change."""
     text = assistant.VERSION + assistant.SYSTEM + json.dumps(assistant.TOOLS, sort_keys=True)
-    text += assistant.brief(t) + assistant.GREETING + json.dumps(ae.said)
+    text += context.VERSION + context.SYSTEM + assistant.GREETING + json.dumps(ae.said)
+    text += "".join(
+        context.pack(t, [config.device(t.base.cfg, p).name]).text for p in t.base.cfg.plugs
+    )  # each device's pack: any may be the focus
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 

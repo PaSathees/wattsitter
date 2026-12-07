@@ -15,7 +15,16 @@ def test_the_assistant_records_trigger_model_tool_check_and_send(home):
     c, db, _, _ = home
     ask(c, [use("usual", 1, device="Desk 2")], [{"type": "text", "text": "Desk 2 is off."}])
     got = only(db, "ask:1:2")
-    assert [s.kind for s in got.steps] == ["trigger", "model", "tool", "model", "check", "send"]
+    assert [s.kind for s in got.steps] == [
+        "trigger",
+        "model",
+        "tool",
+        "model",
+        "tool",
+        "model",
+        "check",
+        "send",
+    ]  # the focus pick, then the pack
     assert (got.agent, got.cause, got.outcome) == ("assistant", "your question", "answered")
     assert got.steps[0].given == "What is on?" and got.steps[-1].output == "Desk 2 is off."
 

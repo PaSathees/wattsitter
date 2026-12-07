@@ -50,19 +50,19 @@ def ask_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db,
     """The Assistant's chat: the talk so far and a draft if there is one. ?plug=X makes it
     about that device; ?plug= about any device again."""
     db, site = data
-    chat_id, _ = _open(db, site, now)
+    chat_id, _ = open_chat(db, site, now)
     if plug is not None and from_here(request):
         mac = mac_of(cfg, db, site, plug) if plug else None
         store.set_focus(db, chat_id=chat_id, mac=mac)
-    about = _about(cfg, db, site, chat_id)
+    name = about(cfg, db, site, chat_id)
     turns = chat.log(db, site, chat_id)
     fresh = all(t.role == "agent" for t in turns)
     return pages.TemplateResponse(request, "chat.html", {
-        **_view(db, chat_id, key), "title": "Ask", "page": "ask", "name": "Ask",
+        **chat_view(db, chat_id, key), "title": "Ask", "page": "ask", "name": "Ask",
         "animal": "assistant", "turns": turns, "waiting": turns[-1].role == "owner",
-        "subtitle": f"About {about}" if about else "",  # A1: plain Ask has its title only
-        "hint": f"Ask about {about}" if about else "Ask about any device",
-        "clear": "/ask?plug=" if about else "", "back": "/", "back_label": "Back",
+        "subtitle": f"About {name}" if name else "",  # A1: plain Ask has its title only
+        "hint": f"Ask about {name}" if name else "Ask about any device",
+        "clear": "/ask?plug=" if name else "", "back": "/", "back_label": "Back",
         "no_restart": True, "starters": STARTERS if fresh else (),
         "recent": _recent(cfg, db, site) if fresh else []})  # fmt: skip
 
@@ -75,7 +75,7 @@ def new(request: Request, now: Now, data: Db) -> RedirectResponse:
     db, site = data
     if not from_here(request):
         return RedirectResponse(BASE, status_code=303)
-    chat_id, _ = _open(db, site, now)
+    chat_id, _ = open_chat(db, site, now)
     with chat.RUNS_LOCK:
         asked = any(r == "owner" for _, r, _ in store.turns(db, chat_id=chat_id))
         if not _busy(db, chat_id, now) and asked:
@@ -103,7 +103,7 @@ def resume(chat_id: int, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectR
     require(key, tok, "ask")
     db, site = data
     _past_or_404(db, site, chat_id)
-    open_id, _ = _open(db, site, now)
+    open_id, _ = open_chat(db, site, now)
     with chat.RUNS_LOCK:
         if not _busy(db, open_id, now):
             store.reopen_assistant(db, site_id=site, chat_id=chat_id)
@@ -142,7 +142,7 @@ def say(request: Request, text: Field, tok: Tok, key: Secret, now: Now,
     require(key, tok, "ask")
     text = chat.said(text)
     db, site = data
-    chat_id, _ = _open(db, site, now)
+    chat_id, _ = open_chat(db, site, now)
     return chat.take(request, data, chat_id, text, tok=tok, base=BASE, animal="assistant",
                      now=now)  # fmt: skip
 
@@ -153,9 +153,9 @@ def reply(tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
     """The Assistant's answer to the owner's last message, streamed; one run per chat."""
     require(key, tok, "ask")
     db, site = data
-    chat_id, talk = _open(db, site, now)
-    args = (cfg, site, chat_id, talk, _about(cfg, db, site, chat_id), now, model)
-    return chat.start_reply(chat_id, chat.log(db, site, chat_id), _view(db, chat_id, key),
+    chat_id, talk = open_chat(db, site, now)
+    args = (cfg, site, chat_id, talk, about(cfg, db, site, chat_id), now, model)
+    return chat.start_reply(chat_id, chat.log(db, site, chat_id), chat_view(db, chat_id, key),
                             lambda run: threading.Thread(target=_answer, args=(*args, run),
                                                          daemon=True).start())  # fmt: skip
 
@@ -166,7 +166,7 @@ def act(tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db, connect: Connect) -
     require(key, tok, "ask")
     db, site = data
     with ONE_TAP:
-        chat_id, talk = _open(db, site, now)
+        chat_id, talk = open_chat(db, site, now)
         with chat.RUNS_LOCK:
             if chat_id in chat.RUNS or talk[-1][0] == "owner":  # a reply is due: its draft
                 raise HTTPException(409, "Wait for the reply first.")
@@ -194,7 +194,7 @@ def why(question_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now,
         raise HTTPException(404, "No such question")
     macs = {m: p for p, m in store.plug_macs(db, site_id=site).items() if p in cfg.plugs}
     names = {m: config.device(cfg, p).name for m, p in macs.items()}
-    chat_id, _ = _open(db, site, now)
+    chat_id, _ = open_chat(db, site, now)
     run_id = f"event:{q.event_id}"
     with chat.RUNS_LOCK:  # one step with /ask/say, so a message never loses its reply
         last = store.chat_log(db, chat_id=chat_id)[-1]
@@ -233,7 +233,7 @@ def _do(db: Connection, cfg: Config, site: int, chat_id: int, d: assistant.Draft
         "Done") else text  # fmt: skip
 
 
-def _open(db: Connection, site: int, now: datetime) -> tuple[int, list[tuple[str, str]]]:
+def open_chat(db: Connection, site: int, now: datetime) -> tuple[int, list[tuple[str, str]]]:
     """The open chat and its talk; a new chat starts with the greeting, which code writes."""
     chat_id = store.open_assistant(db, site_id=site, now=now)
     if not store.turns(db, chat_id=chat_id):
@@ -242,7 +242,7 @@ def _open(db: Connection, site: int, now: datetime) -> tuple[int, list[tuple[str
     return chat_id, [(role, text) for _, role, text in store.turns(db, chat_id=chat_id)]
 
 
-def _about(cfg: Config, db: Connection, site: int, chat_id: int) -> str:
+def about(cfg: Config, db: Connection, site: int, chat_id: int) -> str:
     """The name of the device the chat is about; "" for any device (or one gone from
     config.toml)."""
     found = store.chat(db, chat_id=chat_id)
@@ -250,7 +250,7 @@ def _about(cfg: Config, db: Connection, site: int, chat_id: int) -> str:
     return config.device(cfg, plug).name if plug in cfg.plugs else ""
 
 
-def _view(db: Connection, chat_id: int, key: str) -> dict[str, Any]:
+def chat_view(db: Connection, chat_id: int, key: str) -> dict[str, Any]:
     found = store.chat(db, chat_id=chat_id)
     try:
         draft = assistant.Draft.from_json(found.draft) if found and found.draft else None

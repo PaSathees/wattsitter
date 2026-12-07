@@ -40,6 +40,11 @@ class Wise:
                 1000,
                 100,
             )
+        if [t["name"] for t in tools] == ["pick"]:  # the Assistant's focus: the telly is the TV
+            said = messages[0]["content"]
+            devices = ["LG TV"] if "telly" in said else []
+            return [{"type": "tool_use", "id": "f1", "name": "pick",
+                     "input": {"devices": devices}}], "tool_use", 100, 10  # fmt: skip
         if any(t["name"] == "month" for t in tools):  # the Assistant: by what is asked
             return ask_reply(messages[0]["content"], messages), "tool_use", 1000, 100
         if any(t["name"] == "try_change" for t in tools):  # the review chat: by what is said
@@ -59,10 +64,17 @@ class Wise:
 
 def ask_reply(said, messages):
     """The Assistant's right answers: a Friday habit, Desk 2, the box off, the TV on later,
-    and what the house noticed."""
+    what the house noticed, the telly's note, and the box's older note."""
     said = said.split("The owner says:")[-1]  # not the brief, which names every device
     base = {"device": "LG TV", "kind": "", "timer": 0, "time": "", "off": "", "on": "",
             "days": [], "start": "", "end": "", "text": "", "message": "Here it is."}  # fmt: skip
+    read = any(isinstance(m["content"], list) for m in messages)  # a tool result came
+    if "telly" in said:  # its note is in the brief
+        return [{"type": "text", "text": "Its 06:00 timer missed on 3 mornings."}]
+    if "two weeks" in said:  # older than the brief: recall
+        return ([{"type": "text", "text": "It stayed on all night once."}] if read else
+                [{"type": "tool_use", "id": "r1", "name": "recall",
+                  "input": {"device": "PeoTV box", "since": "2026-11-01 00:00"}}])  # fmt: skip
     if "Fridays" in said:
         args = {**base, "action": "habit", "days": ["Friday"], "start": "19:00", "end": "01:00",
                 "text": "Late TV"}  # fmt: skip
@@ -249,7 +261,7 @@ def test_the_recorded_live_steps_still_pass(group):  # free on every commit
 
 def test_every_case_is_in_a_group_and_recorded():
     every = [i for g in GROUPS.values() for i in g]
-    assert len(every) == 16 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
+    assert len(every) == 18 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
 
 
 def test_ev13_is_a_new_tv_on_real_readings():
@@ -342,12 +354,35 @@ def test_the_owner_can_move_a_timer_that_saves_nothing():
 
 
 def test_the_assistant_tells_what_the_house_noticed():
-    """EV-41: the housemate's note on the TV's 06:00 timer, read back with recall."""
+    """EV-41: the housemate's note on the TV's 06:00 timer. It is in the pack now (T2), so the
+    answer counts whether it came from the pack or from recall."""
     case = next(e for e in evals.ASKS if e.id == "EV-41")
     _, t = evals.ask_case(evals.settings())
     from wattsitter.agents import assistant
 
     assert evals.TIMER_MISS in assistant.recall({"device": "LG TV", "since": ""}, t)
     assert case.right(None, ["Its 06:00 timer missed on three days."], ["recall"])
-    assert not case.right(None, ["Its 06:00 timer missed on three days."], ["past_signals"])
+    assert case.right(None, ["Its 6:00 timer missed on three days."], [])  # from the pack
     assert not case.right(None, ["Nothing new about the LG TV."], ["recall"])
+
+
+def test_a_name_not_in_the_list_and_a_note_older_than_the_brief():
+    """EV-42: "the telly" is picked as the LG TV, and its note is in the brief. EV-43: the
+    PeoTV box's note from 10 days back is out of the brief: only recall finds it."""
+    from wattsitter.agents import assistant, context
+
+    telly, older = (next(e for e in evals.ASKS if e.id == i) for i in ("EV-42", "EV-43"))
+    _, t = evals.ask_case(evals.settings())
+    assert evals.TIMER_MISS in context.pack(t, ["LG TV"]).text
+    assert evals.ALL_NIGHT not in context.pack(t, ["PeoTV box"]).text
+    assert evals.ALL_NIGHT in assistant.recall(
+        {"device": "PeoTV box", "since": "2026-11-01 00:00"}, t
+    )
+    assert telly.right(None, ["Its 06:00 timer missed on 3 mornings."], [])
+    assert telly.right(None, ["Its 6:00 switch-on was late on 3 days."], [])  # 6 or 06
+    assert not telly.right(None, ["It came on every day."], [])
+    assert not telly.right(None, ["Its 16:00 timer missed on 3 days."], [])
+    assert older.right(None, ["It stayed on all night once."], ["recall"])
+    assert not older.right(None, ["It stayed on all night once."], ["past_signals"])
+    assert older.right(None, ["On Thu 05 Nov it stayed on from 01:00 to 06:00."], ["recall"])
+    assert not older.right(None, ["Nothing happened."], ["recall"])

@@ -19,17 +19,17 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from wattsitter import checks, config, goal, house, planner, store, timeline
+from wattsitter import checks, config, goal, house, planner, store, timeline, trace
 from wattsitter.agents import base as loop
-from wattsitter.agents import review
+from wattsitter.agents import context, review
 from wattsitter.agents.base import system_word, tool
 from wattsitter.agents.housemate import TOOLS as LOOK_TOOLS
 from wattsitter.agents.planner import PlanTools
 from wattsitter.agents.tools import LOCAL
-from wattsitter.devices.base import day_bits, days_words, describe
+from wattsitter.devices.base import day_bits, days_words
 from wattsitter.llm import Llm
 
-VERSION = "assistant-v4"  # change it with any change to SYSTEM or the tools
+VERSION = "assistant-v5"  # change it with any change to SYSTEM or the tools
 TIER = "small"
 TEXT_MAX = 200  # characters in a habit's words: they go into later prompts
 ACTIONS = ("habit", "change", "anyway", "switch_off")
@@ -38,7 +38,9 @@ GREETING = ("Ask me about your home's electricity: what is on, what it used, or 
             " normal. To set up a new device, use Devices.")  # fmt: skip
 
 SYSTEM = """You help the owner of a home understand and run its electricity. The brief \
-lists the devices, the month against the owner's carbon goal, and the time now.
+has the time now, the month against the owner's carbon goal, every device in one line, \
+and for the device the owner means, its card and what happened in the last 7 days. For \
+other devices, or anything older, use the tools.
 
 Answer in one to three short sentences, in plain words, for a phone. Look before you \
 answer: use the tools for what a device draws, used or cost, and its usual week, and \
@@ -132,35 +134,6 @@ class Draft:
         change = planner.Change(**raw["change"]) if raw["change"] else None
         habit = house.Habit(**raw["habit"]) if raw["habit"] else None
         return cls(**{**raw, "change": change, "habit": habit})
-
-
-def brief(t: PlanTools, device: str = "") -> str:
-    """What the agent reads first, written by code: the time, the month, every device, and
-    the device the chat is about, if any."""
-    b = t.base
-    status = goal.status(b.energy, b.cfg, now=b.now)
-    zone = ZoneInfo(b.cfg.tz)
-    week = b.now.astimezone(zone) - timedelta(days=b.now.astimezone(zone).weekday())
-    lines = [f"Now: {b.now.astimezone(zone):%a %d %b %Y %H:%M} (this week began Monday"
-             f" {week:%d %b %Y}; tools take dates as YYYY-MM-DD HH:MM)",
-             f"Goal: {status.text(tz=b.cfg.tz) if status else 'No monthly goal is set.'}",
-             "Devices:"]  # fmt: skip
-    for plug in b.cfg.plugs:
-        if (mac := store.plug_mac(b.app, name=plug)) is None:
-            continue
-        dev = config.device(b.cfg, plug, store.learned(b.app, mac=mac))
-        can = "you can let me change it" if dev.access == "write" else "advice only"
-        must = (
-            "; must always run"
-            if house.runs_always(store.load_card(b.app, mac=mac), dev.must_run)
-            else ""
-        )
-        timers = [f"timer {x.slot}: {describe(x)}" for x in store.load_timers(b.app, mac=mac)
-                  if x.enable] or ["no timers"]  # fmt: skip
-        lines.append(f"- {dev.name} ({can}{must}): {'; '.join(timers)}")
-    if device:
-        lines.append(f'The owner opened this chat about {device}: "it" and "this" mean {device}.')
-    return "\n".join(lines)
 
 
 def month(t: PlanTools) -> str:
@@ -261,7 +234,13 @@ def reply(talk: list[tuple[str, str]], *, tools: PlanTools, llm: Llm, run_id: st
     """The Assistant's answer to the owner's last message. device: the one the chat is
     about, "" for any. Raises OverBudget or Unreachable."""
     names = [config.device(tools.base.cfg, p).name for p in tools.base.cfg.plugs]
-    spec = loop.Spec("assistant", VERSION, SYSTEM, TIER, TOOLS, brief(tools, device),
+    before = next((text for role, text in reversed(talk[:-1]) if role == "agent"), "")
+    found = context.focus(tools, talk[-1][1], before=before, about=device, llm=llm,
+                          run_id=run_id)  # fmt: skip
+    p = context.pack(tools, found, about=device)
+    trace.note("tool", "pack", given=", ".join(found) or "no device",
+               output=", ".join(p.used))  # fmt: skip
+    spec = loop.Spec("assistant", VERSION, SYSTEM, TIER, TOOLS, p.text,
                      lambda raw: parse(raw, tools), names, STEPS,
                      {"try_change": lambda raw: try_change(raw, tools),
                       "month": lambda _raw: month(tools),

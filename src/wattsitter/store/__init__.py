@@ -32,6 +32,7 @@ from wattsitter.store.chats import (
     open_assistant,
     open_chat,
     open_review,
+    packs,
     past_assistant,
     prune_traces,
     reopen_assistant,

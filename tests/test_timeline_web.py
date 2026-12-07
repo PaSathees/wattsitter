@@ -1,10 +1,17 @@
 """The Timeline page (T1, ADR-014): what every agent did and what the owner did, newest
-last, by day. Built from rows the hub keeps already; read only for now."""
+last, by day. Built from rows the hub keeps already. One message box at the foot asks
+Wattsitter (T2), and that chat shows there, under the feed."""
 
+from dataclasses import replace
 from datetime import timedelta
 
-from tests.test_app import NOW
-from wattsitter import store
+from tests.test_app import KEY, NOW
+from tests.test_home import STATUS, cfg_of
+from wattsitter import app as web
+from wattsitter import notify, store
+from wattsitter.config import Goal
+
+TOK = notify.token(KEY, "ask")
 
 DAY = timedelta(days=1)
 
@@ -25,7 +32,7 @@ def test_days_have_dividers_and_the_newest_is_last(client):
     assert got.index("Yesterday, Sun 1 Nov") < got.index("From yesterday.")
     assert got.index("From yesterday.") < got.index("Today, Mon 2 Nov")
     assert got.index("Desk 1 ran &lt;late&gt;.") < got.index("Desk 2 is still on.")  # escaped
-    assert got.rindex('id="newest"') > got.index("Desk 2 is still on.")
+    assert got.index('id="chat"') > got.index("Desk 2 is still on.")  # the newest, then the chat
 
 
 def test_quiet_notes_fold_into_one_line_a_day(client):
@@ -44,11 +51,13 @@ def test_a_chat_is_one_group_with_its_log(client):
                    now=NOW - timedelta(minutes=8))  # fmt: skip
     store.add_turn(db, chat_id=chat, site_id=1, role="agent", text="**Desk 2**, 25 W.",
                    now=NOW - timedelta(minutes=7))  # fmt: skip
+    store.close_chat(db, chat_id=chat, status="closed")  # a past chat: the open one is below
     got = page(c)
     group = got[got.index('<section class="tl-chat"') :]
     group = group[: group.index("</section>")]
     assert "What is on?" in group and "<strong>Desk 2</strong>, 25 W." in group
-    assert f'href="/activity/chats/{chat}"' in group and "Wattsitter" in group
+    assert f'href="/activity/chats/{chat}" aria-label="Open the log"' in group
+    assert "Wattsitter" in group
 
 
 def test_each_post_opens_its_log_or_its_page(client):
@@ -56,9 +65,9 @@ def test_each_post_opens_its_log_or_its_page(client):
     store.add_notice(db, site_id=1, at=NOW - timedelta(hours=1), kind="plan", agent="planner",
                      ref="plan:1", text="Three changes.", link="/plan")  # fmt: skip
     got = page(c)
-    assert 'href="/plan">Open the plan' in got
-    assert 'href="/ask/why/1"' in got  # the question: why it asked
-    assert 'href="/activity/runs/event:1"' in got  # the housemate's note: its run
+    assert 'href="/plan" aria-label="Open the plan" title="Open the plan"><svg' in got
+    assert 'href="/ask/why/1" aria-label="Why it asked"' in got  # the question
+    assert 'href="/activity/runs/event:1" aria-label="Open the log"' in got  # the note: its run
 
 
 def test_the_filter_shows_one_agents_posts(client):
@@ -93,3 +102,89 @@ def test_earlier_loads_a_week_more_and_no_more_than_eight(client):
 def test_home_links_to_the_timeline(client):
     c, _, _ = client
     assert 'href="/timeline"' in c.get("/").text
+
+
+def test_one_message_box_asks_wattsitter(client):
+    c, _, _ = client
+    got = page(c)
+    bar = got[got.index('<footer class="msgbar">') :]
+    assert 'hx-post="/ask/say" hx-target="#chat"' in bar and f'value="{TOK}"' in bar
+    assert 'placeholder="Ask Wattsitter"' in bar and "/static/chat.js" in got
+    assert '<body class="chat-page tl-page">' in got
+
+
+def test_the_open_chat_shows_once_at_the_foot(client):
+    c, db, _ = client
+    assert '<div class="chat" id="chat" role="log" aria-live="polite"> </div>' in page(c)
+    chat = store.open_assistant(db, site_id=1, now=NOW - timedelta(minutes=9))
+    store.add_turn(db, chat_id=chat, site_id=1, role="owner", text="Is the fan on?",
+                   now=NOW - timedelta(minutes=8))  # fmt: skip
+    store.add_turn(db, chat_id=chat, site_id=1, role="agent", text="It is off.",
+                   now=NOW - timedelta(minutes=7))  # fmt: skip
+    got = page(c)
+    assert got.count("Is the fan on?") == 1 and '<section class="tl-chat"' not in got
+    assert got.index('id="chat"') < got.index("Is the fan on?") < got.index("It is off.")
+    assert "Ask me about your home" not in got  # the greeting, which code wrote: Ask's own
+
+
+def test_ask_about_this_sets_what_the_chat_is_about(client):
+    c, db, _ = client
+    got = page(c)
+    assert 'href="/timeline?plug=Plug-1" aria-label="Ask about this"' in got  # Desk 2's note
+    about = page(c, "/timeline?plug=Plug-1")
+    assert 'placeholder="Ask about Desk 2"' in about and 'href="/timeline?plug="' in about
+    assert store.chat(db, chat_id=1).plug_mac == "AA"  # pyright: ignore[reportOptionalMemberAccess]
+    c.get("/timeline?plug=", headers={"sec-fetch-site": "cross-site"})  # from another site
+    assert store.chat(db, chat_id=1).plug_mac == "AA"  # pyright: ignore[reportOptionalMemberAccess]
+    assert 'placeholder="Ask Wattsitter"' in page(c, "/timeline?plug=")
+
+
+def chat_at(db, said):
+    """A past chat: (role, text, hours back) for each message."""
+    chat = store.open_assistant(db, site_id=1, now=NOW - timedelta(hours=10))
+    for role, text, back in said:
+        store.add_turn(db, chat_id=chat, site_id=1, role=role, text=text,
+                       now=NOW - timedelta(hours=back))  # fmt: skip
+    store.close_chat(db, chat_id=chat, status="closed")
+    return chat
+
+
+def test_a_chat_with_nothing_between_its_questions_stays_one_group(client):
+    c, db, _ = client
+    chat_at(db, [("owner", "Is it on?", 9), ("agent", "Yes.", 9),
+                 ("owner", "And now?", 8.5), ("agent", "Off now.", 8.5)])  # fmt: skip
+    got = page(c)
+    assert got.count('<section class="tl-chat"') == 1
+    assert got.index("Is it on?") < got.index("And now?") < got.index("Off now.")
+
+
+def test_a_note_between_two_questions_splits_the_chat_at_its_time(client):
+    c, db, _ = client
+    chat_at(db, [("owner", "Is it on?", 9), ("agent", "Yes.", 9),
+                 ("owner", "And now?", 0.5), ("agent", "Off now.", 0.5)])  # fmt: skip
+    got = page(c)
+    assert got.count('<section class="tl-chat"') == 2
+    assert got.index("Yes.") < got.index("Desk 1 ran") < got.index("And now?")
+
+
+def test_the_owners_lines_keep_their_breaks(client):
+    c, db, _ = client
+    chat_at(db, [("owner", "Two things:\n1. the fan\n2. the TV", 9), ("agent", "Both off.", 9)])
+    assert (
+        '<div class="bubble owner">Two things:\n1. the fan\n2. the TV</div>'
+        in c.get("/timeline").text
+    )
+
+
+def test_the_pinned_header_holds_a_short_goal_line_and_the_filters(client):
+    c, db, _ = client
+    cfg = replace(cfg_of(), goal=Goal(5.5))
+    web.app.dependency_overrides[web.settings] = lambda: cfg
+    store.set_setting(db, site_id=1, key="goal_status", value=STATUS.to_json())
+    got = page(c)
+    top = got[got.index('<header class="tl-top">') : got.index("</header>")]
+    assert '<a class="tl-goal" href="/plan"' in top and 'class="tl-filters chips"' in top
+    assert '<b class="num">5.0</b> of 5.5 kg CO2e, heading to 6.0' in top  # one short line
+    assert '<span class="risk off-track">Off track</span>' in top
+    assert "bar-marks" not in top  # the numbers are in the line, not under the bar
+    assert "<main>" not in top and got.index("</header>") < got.index('class="tl-feed"')

@@ -240,6 +240,18 @@ def run_seconds(db: sqlite3.Connection, *, site_id: int, run_ids: Sequence[str]
     return {run: round(ms / 1000, 1) for run, ms in db.execute(sql, (site_id, *run_ids))}
 
 
+def packs(db: sqlite3.Connection, *, site_id: int, run_ids: Sequence[str]) -> dict[str, str]:
+    """What each run's agent read first, in words (its "tool" step "pack", C2), from the
+    run's newest try; a run with none is left out. "What I used" shows it."""
+    if not run_ids:
+        return {}
+    marks = ", ".join("?" * len(run_ids))  # a chat holds far fewer than SQLite's 999
+    sql = f"""SELECT t.run_id, s.output FROM traces t JOIN steps s ON s.trace_id = t.id
+              WHERE t.site_id = ? AND t.run_id IN ({marks}) AND s.kind = 'tool'
+              AND s.name = 'pack' ORDER BY t.ts_utc, t.id"""
+    return dict(db.execute(sql, (site_id, *run_ids)).fetchall())  # the newest try last, so it wins
+
+
 @dataclass(frozen=True)
 class StepRow:
     """One step of a run (ADR-012). at_ms: from the run's start. call_id: its llm_calls row,

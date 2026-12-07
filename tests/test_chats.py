@@ -172,7 +172,7 @@ def test_an_ask_chat_about_one_device(home):
 
     web.app.dependency_overrides[web.stepper] = lambda: send
     c.get(f"/ask/reply?tok={TOK}")
-    assert "The owner opened this chat about Desk 2" in seen[0]
+    assert "The owner opened this chat about Desk 2" in seen[-1]
     page = flat(c.get("/ask?plug=").text)
     assert "About Desk 2" not in page and 'placeholder="Ask about any device"' in page
     assert store.chat(db, chat_id=1).plug_mac == ""  # pyright: ignore[reportOptionalMemberAccess]
@@ -218,7 +218,7 @@ def test_the_chats_log_lists_each_answer_and_adds_them_up(home):
         'href="/activity/runs/ask%3A1%3A2"' in page and 'href="/activity/runs/ask%3A1%3A4"' in page
     )
     assert '<span class="caption">answers</span><b class="num">2</b>' in page
-    assert '<span class="caption">AI calls</span><b class="num">3</b>' in page
+    assert '<span class="caption">AI calls</span><b class="num">5</b>' in page  # 2 focus picks
     assert 'href="/ask" data-back' in page  # back to the chat
 
 
@@ -263,3 +263,21 @@ def test_a_plan_talks_log_goes_back_to_the_talk(home):
     events(c.get(f"/plan/talk/1/reply?tok={PLAN}").text)
     assert 'id="chat-log" href="/activity/chats/1"' in flat(c.get("/plan/talk/1").text)
     assert 'href="/plan/talk/1" data-back' in flat(c.get("/activity/chats/1").text)
+
+
+def test_an_answer_shows_what_i_used_and_keeps_it_after_a_reload(home):
+    c, _, _, _ = home
+    done = flat(ask(c, said("It is on."), text="Is Desk 2 on?"))
+    used = ('<details class="what-used"><summary class="caption">What I used</summary>'
+            '<p class="caption">the time, the goal, every device, Desk 2: its details,'
+            " Desk 2: 2 things from the last 7 days</p></details>")  # fmt: skip
+    assert used in done and used in flat(c.get("/ask").text)
+    assert used in flat(c.get("/timeline").text)
+
+
+def test_a_reply_with_no_pack_shows_no_what_i_used(home):
+    c, db, _, _ = home
+    c.get("/ask")
+    store.add_turn(db, chat_id=1, site_id=1, role="agent", text="Written by code.", now=NOW,
+                   run_id="ask:1:9")  # fmt: skip
+    assert "What I used" not in c.get("/ask").text

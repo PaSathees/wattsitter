@@ -187,6 +187,25 @@ def add_turn(db: sqlite3.Connection, *, chat_id: int, site_id: int, role: str, t
     return cur.lastrowid or 0
 
 
+Said = list[tuple[str, str, datetime]]  # a chat's messages: (role, text, when)
+
+
+def chats_between(db: sqlite3.Connection, *, site_id: int, since: datetime, until: datetime
+                  ) -> list[tuple[int, str, str | None, Said]]:  # fmt: skip
+    """Chats the owner wrote in between two times, oldest first, as (id, kind, the device's
+    mac or None, every message as (role, text, when)). The Timeline page shows them."""
+    sql = """SELECT c.id, c.kind, c.plug_mac, t.role, t.text, t.ts_utc FROM chats c
+             JOIN chat_turns t ON t.chat_id = c.id WHERE c.site_id = ? AND c.id IN
+             (SELECT chat_id FROM chat_turns WHERE role = 'owner' AND ts_utc >= ?
+              AND ts_utc <= ?) ORDER BY c.id, t.id"""
+    found: dict[int, tuple[int, str, str | None, Said]] = {}
+    for cid, kind, mac, role, text, at in db.execute(sql, (site_id, _utc(since), _utc(until))):
+        found.setdefault(cid, (cid, kind, mac, []))[3].append(
+            (role, text, datetime.fromisoformat(at))
+        )
+    return list(found.values())
+
+
 def turns(db: sqlite3.Connection, *, chat_id: int) -> list[tuple[int, str, str]]:
     """A chat's messages as (id, role, text), oldest first."""
     sql = "SELECT id, role, text FROM chat_turns WHERE chat_id = ? ORDER BY id"

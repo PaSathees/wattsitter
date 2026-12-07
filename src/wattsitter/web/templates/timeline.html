@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_goal.html" import goal_bar %}
+{% from "_agent.html" import agent %}
+{#- T1 (ADR-014): every agent's posts and the owner's, newest last, by day. Read only: each
+    post opens its log or the page that acts on it today. -#}
+{% block head %}<script src="/static/timeline.js?v={{ v }}" defer></script>{% endblock %}
+{% block body_class %}wide-page{% endblock %}
+{% block main %}
+<div class="tl">
+<h1 class="tl-title">Timeline</h1>
+{% if month %}<a class="tl-goal" href="/plan" aria-label="This month against the goal. Open the plan.">{{ goal_bar(month) }}</a>{% endif %}
+
+<nav class="tl-filters chips" aria-label="Show posts from">
+  <a class="chip" href="/timeline"{% if not who %} aria-current="true"{% endif %}>All</a>
+  {% for key, label in filters.items() %}<a class="chip" href="/timeline?who={{ key }}"{% if who == key %} aria-current="true"{% endif %}>{{ agent(key if key != "setup" else "hub", 18, false) }}{{ label }}</a>{% endfor %}
+</nav>
+
+{% if earlier %}<a class="tl-earlier caption" href="/timeline?days={{ earlier }}{% if who %}&amp;who={{ who }}{% endif %}">Earlier</a>{% endif %}
+
+<div class="tl-feed" role="log" aria-label="Timeline">
+{% for day in days %}
+  <h2 class="tl-day">{{ day.title }}</h2>
+  {% for i in day["items"] %}
+  {% if i.type == "quiet" %}
+  <details class="tl-quiet">
+    <summary class="caption">{{ agent("housemate", 20, false) }}{{ i.notes | length }} quiet note{{ "s" if i.notes | length != 1 }} from the housemate</summary>
+    <ul>{% for n in i.notes %}<li class="caption">{{ n.at }} · <b>{{ n.device or "Home" }}</b> · {{ n.text }}{% if n.link %} <a href="{{ n.link }}">Log</a>{% endif %}</li>{% endfor %}</ul>
+  </details>
+  {% elif i.type == "chat" %}
+  <section class="tl-chat" aria-label="Chat at {{ i.at }}">
+    <p class="tl-who caption">Chat · {{ i.at }}{% if i.device %} · {{ i.device }}{% endif %}{% if i.plan %} · plan talk{% endif %}<a class="tl-log" href="{{ i.link }}">Log</a></p>
+    {% for role, text, at in i.turns %}
+    {% if role == "owner" %}<div class="bubble owner">{{ text }}</div>
+    {% else %}<p class="tl-by caption">{{ agent(i.animal, 20, false) }}<b>{{ i.name }}</b> {{ at }}</p><div class="bubble agent rich">{{ text | rich }}</div>{% endif %}
+    {% endfor %}
+  </section>
+  {% else %}
+  <article class="tl-post">
+    {% if i.you %}<span class="tl-you">{{ icon("user") }}</span>{% else %}{{ agent(i.animal, 32, false) }}{% endif %}
+    <div class="tl-body">
+      <p class="tl-who caption"><b>{{ i.name }}</b> {{ i.at }}{% if i.device %} · {{ i.device }}{% endif %}{% if i.says %} · {{ i.says }}{% endif %}{% if i.link %}<a class="tl-log" href="{{ i.link }}">{{ i.opens }}</a>{% endif %}</p>
+      <div class="card tl-card">{% if i.title %}<b>{{ i.title }}</b><br>{% endif %}{{ i.text }}</div>
+    </div>
+  </article>
+  {% endif %}
+  {% endfor %}
+{% else %}
+  <div class="card empty"><span class="caption">Nothing here yet.</span></div>
+{% endfor %}
+{% for plug, name in unknown %}
+  <article class="tl-post">
+    {{ agent("hub", 32, false) }}
+    <div class="tl-body">
+      <p class="tl-who caption"><b>Setup</b> · {{ name }}</p>
+      <div class="card tl-card tl-new">{{ name }} is not set up yet. Tell Wattsitter what is plugged in, so it knows what is normal.
+        <a class="btn" href="/setup/{{ plug }}">Set it up</a></div>
+    </div>
+  </article>
+{% endfor %}
+<div id="newest"></div>
+</div>
+</div>
+{% endblock %}

@@ -1,9 +1,8 @@
-"""The home's timeline: what the agents saw and did, and what the owner decided, by device
-and time (C1). Code writes each line; the Assistant reads it with its recall tool.
+"""The home's timeline: what the agents saw and did, and what the owner did, by device and
+time (ADR-014). Code builds it from the rows the hub keeps already; nothing new is stored.
 
-The first shared memory: before it, each agent kept what it saw to itself. Sources: the
-notices (the housemate's notes and questions, the weekly plan, alerts) and the plan
-changes the owner used, said Not now to, or that failed.
+Two readers: the Timeline page shows every post (T1), and the Assistant's recall tool reads
+the lines it needs (C1): notices and the owner's decisions, newest first.
 """
 
 from collections.abc import Mapping
@@ -14,11 +13,27 @@ from zoneinfo import ZoneInfo
 
 from wattsitter import store
 
-LIMIT = 10  # lines the model gets: the newest
+LIMIT = 10  # recall's lines: the newest
 WHO = {"housemate": "Housemate", "planner": "Weekly plan", "hub": "Hub"}
 DID = {"note": " noted", "ask": " asked you", "alert": " alert", "plan": ""}
 DECIDED = {"done": "You used:", "not_now": "You said Not now to", "failed": "The change failed:"}
 AGAIN = " (you allowed it again later)"  # F10: a Not now taken back
+CHAT_BY = {"setup": "setup", "review": "assistant", "assistant": "assistant"}  # one voice
+
+
+@dataclass(frozen=True)
+class Post:
+    """One thing on the timeline."""
+
+    at: datetime
+    who: str  # housemate, planner, hub, assistant, setup, or you
+    kind: str  # note, ask, alert, plan (notices); quiet (an ignore); chat; decided
+    mac: str | None  # the device; None: the whole home
+    text: str
+    link: str = ""  # where it opens: its log, or its page
+    chat: str = ""  # a chat's kind: assistant, review (plan talk) or setup
+    title: str = ""  # a notice's own title, e.g. "This week's plan: 3 changes"
+    turns: tuple[tuple[str, str, datetime], ...] = ()  # a chat's messages: (role, text, when)
 
 
 @dataclass(frozen=True)
@@ -28,19 +43,54 @@ class Entry:
     text: str  # who did what, and its words
 
 
-def entries(app: Connection, *, site_id: int, now: datetime, since: datetime,
-            mac: str | None = None) -> list[Entry]:  # fmt: skip
-    """Everything from since to now, newest first: one device's, or the whole home's."""
-    found = [
-        Entry(n.at, n.mac, f"{WHO.get(n.agent, n.agent)}{DID.get(n.kind, '')}: {n.text}")
-        for n in store.notices(app, site_id=site_id, now=now, mac=mac, since=since)
-    ]
+def posts(app: Connection, *, site_id: int, now: datetime, since: datetime) -> list[Post]:
+    """Everything from since to now, oldest first."""
+    found = [Post(n.at, n.agent, n.kind, n.mac, n.text, _link(n), title=n.title) for n in
+             store.notices(app, site_id=site_id, now=now, since=since)]  # fmt: skip
+    found += [Post(at, "housemate", "quiet", mac, text,
+                   f"/activity/runs/{ref}" if (ref or "").startswith("event:") else "")
+              for at, mac, text, _who, ref, action in store.notes_since(app, site_id=site_id,
+                                                                        since=since)
+              if action == "ignore" and at <= now]  # fmt: skip
+    found += _decided(app, site_id, now, since)
+    for cid, kind, mac, turns in store.chats_between(app, site_id=site_id, since=since,
+                                                     until=now):  # fmt: skip
+        first = next(at for role, _, at in turns if role == "owner")
+        found.append(Post(first, CHAT_BY[kind], "chat", mac, "", f"/activity/chats/{cid}",
+                          chat=kind, turns=tuple(turns)))  # fmt: skip
+    return sorted(found, key=lambda p: p.at)
+
+
+def _link(n: store.Notice) -> str:
+    """A question opens why it was asked; the rest keep their own link."""
+    if n.kind == "ask" and n.ref.startswith("question:"):
+        return f"/ask/why/{n.ref.removeprefix('question:')}"
+    return n.link
+
+
+def _decided(app: Connection, site_id: int, now: datetime, since: datetime,
+             mac: str | None = None) -> list[Post]:  # fmt: skip
+    """The plan changes the owner used, said Not now to, or that failed."""
+    found = []
     for item, reason, again in store.decided_items(app, site_id=site_id, mac=mac):
         at = datetime.fromisoformat(item.decided)
         if since <= at <= now:
             what = f"{item.was} to {item.becomes}" if item.was else item.becomes
             text = f"{DECIDED[item.status]} {what}" + (f": {reason}" if reason else "")
-            found.append(Entry(at, item.plug_mac, text + (AGAIN if again else "")))
+            found.append(Post(at, "you", "decided", item.plug_mac,
+                              text + (AGAIN if again else ""), "/plan"))  # fmt: skip
+    return found
+
+
+def entries(app: Connection, *, site_id: int, now: datetime, since: datetime,
+            mac: str | None = None) -> list[Entry]:  # fmt: skip
+    """recall's lines from since to now, newest first: one device's, or the whole home's.
+    Notices and the owner's decisions; chats and quiet notes not yet."""
+    found = [
+        Entry(n.at, n.mac, f"{WHO.get(n.agent, n.agent)}{DID.get(n.kind, '')}: {n.text}")
+        for n in store.notices(app, site_id=site_id, now=now, mac=mac, since=since)
+    ]
+    found += [Entry(p.at, p.mac, p.text) for p in _decided(app, site_id, now, since, mac)]
     return sorted(found, key=lambda e: e.at, reverse=True)
 
 

@@ -21,6 +21,7 @@ from wattsitter.store.chats import (
     ai_down_since,
     chat,
     chat_log,
+    chats_between,
     clear_reads,
     close_chat,
     last_turn_at,

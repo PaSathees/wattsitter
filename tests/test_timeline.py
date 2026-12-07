@@ -25,7 +25,7 @@ def t():
     store.add_notice(app, site_id=1, at=now - 3 * HOUR, kind="note", agent="housemate",
                      ref="audit:902", text="Desk 2 was left on.", mac=evals.DESK[1])  # fmt: skip
     store.add_notice(app, site_id=1, at=now - 4 * HOUR, kind="plan", agent="planner",
-                     ref="plan:1", text="Three changes this week.")  # fmt: skip
+                     ref="plan:1", text="Three changes this week.", link="/plan")  # fmt: skip
     store.add_notice(app, site_id=1, at=now - timedelta(days=9), kind="note",
                      agent="housemate", ref="audit:903", text="Old news.",
                      mac=evals.TV[1])  # fmt: skip
@@ -112,3 +112,33 @@ def test_the_assistant_has_recall_and_reads_it_fresh_each_time():
     assert "recall" in [x["name"] for x in assistant.TOOLS]
     assert assistant.STEPS["recall"] == "looking back at what happened"
     assert assistant.VERSION == "assistant-v4"
+
+
+def test_posts_gather_every_source_oldest_first(t):
+    """T1: the Timeline page's rows. A chat counts from the owner's first message; one with
+    only the greeting is not shown."""
+    app, now = t.base.app, evals.SUNDAY
+    minute = timedelta(minutes=1)
+    store.add_audit(app, site_id=1, at=now - 5 * HOUR, actor="agent", action="ignore",
+                    ref="event:7", detail={"text": "Fridge drew more."})  # fmt: skip
+    chat = store.open_assistant(app, site_id=1, now=now - 30 * minute)
+    for n, (role, text) in enumerate([("agent", "Ask me."), ("owner", "What is on?"),
+                                      ("agent", "Desk 2.")]):  # fmt: skip
+        store.add_turn(app, chat_id=chat, site_id=1, role=role, text=text,
+                       now=now - (30 - n) * minute)  # fmt: skip
+    quiet = store.open_review(app, site_id=1, plan_id=1, item_id=None, now=now - 10 * minute)
+    store.add_turn(app, chat_id=quiet, site_id=1, role="agent", text="Hi.", now=now)
+    got = timeline.posts(app, site_id=1, now=now, since=now - timedelta(days=7))
+    assert [(p.kind, p.who) for p in got] == [
+        ("quiet", "housemate"), ("plan", "planner"), ("note", "housemate"),
+        ("note", "housemate"), ("decided", "you"), ("chat", "assistant")]  # fmt: skip
+    assert (got[0].text, got[0].link) == ("Fridge drew more.", "/activity/runs/event:7")
+    assert got[-1].turns == (("agent", "Ask me.", now - 30 * minute),
+                             ("owner", "What is on?", now - 29 * minute),
+                             ("agent", "Desk 2.", now - 28 * minute))  # fmt: skip
+    assert (got[-1].at, got[-1].link, got[-1].chat) == (
+        now - 29 * minute,
+        f"/activity/chats/{chat}",
+        "assistant",
+    )
+    assert got[1].link == "/plan" and got[4].text.startswith("You said Not now to")

@@ -29,6 +29,7 @@ from wattsitter.web import (
     patterns,
     plan,
     review,
+    timeline,
 )
 from wattsitter.web import settings as settings_page
 from wattsitter.web.deps import (  # noqa: F401 (re-exported: tests override these)
@@ -68,6 +69,7 @@ app.include_router(chat.router)
 app.include_router(assistant.router)
 app.include_router(review.router)  # before plan: /plan/talk/... must not match /plan/{id}/...
 app.include_router(plan.router)
+app.include_router(timeline.router)
 
 
 @app.exception_handler(actuator.CannotSend)

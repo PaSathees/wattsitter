@@ -207,3 +207,11 @@ def test_the_assistant_keeps_only_slow_reads_between_replies(house_):
                         "end": "2026-11-15 02:00"}, 2)  # fmt: skip
     r = ask(house_, Script([look, cost], say("Desk 2 used the most.")))
     assert [a.split()[0] for a, _ in r.reads] == ["usual"]  # what it used changes: read again
+
+
+def test_recall_goes_round_the_loop_and_is_read_again_next_time(house_):
+    """The timeline grows, so recall is never kept between replies, like house_now."""
+    script = Script([use("recall", {"device": "LG TV", "since": ""})], say("Nothing new."))
+    r = ask(house_, script, "What has been noticed about the TV?")
+    assert (r.text, r.tools, r.reads) == ("Nothing new.", ("recall",), ())
+    assert script.seen[1]["messages"][-1]["content"][0]["content"].startswith("Nothing noted")

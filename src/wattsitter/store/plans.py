@@ -153,6 +153,16 @@ def _item(row: tuple[Any, ...]) -> PlanItem:
                     wh, draws)  # fmt: skip
 
 
+def decided_items(db: sqlite3.Connection, *, site_id: int, mac: str | None = None
+                  ) -> list[tuple[PlanItem, str]]:  # fmt: skip
+    """Items done, said Not now to, or failed, with the owner's reason: all, or one
+    device's. The caller filters by time: decided keeps the offset it was written with."""
+    sql = f"""SELECT {ITEM_FIELDS}, reason FROM plan_items WHERE site_id = ?
+              AND status IN ('done', 'not_now', 'failed') AND decided IS NOT NULL
+              AND (? IS NULL OR plug_mac = ?) ORDER BY id"""
+    return [(_item(row[:-1]), row[-1]) for row in db.execute(sql, (site_id, mac, mac))]
+
+
 def plan_items(db: sqlite3.Connection, *, plan_id: int) -> list[PlanItem]:
     sql = f"SELECT {ITEM_FIELDS} FROM plan_items WHERE plan_id = ? ORDER BY id"
     return [_item(row) for row in db.execute(sql, (plan_id,))]

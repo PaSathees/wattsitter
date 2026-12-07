@@ -485,6 +485,18 @@ def review_case(cfg: Config) -> tuple[Config, planner_agent.PlanTools]:
     return pcfg, review.tools_for(tools)
 
 
+# the housemate's note on the hub, 2026-12-07: the Assistant could not see it before recall
+TIMER_MISS = "LG TV's 06:00 timer did not switch it on for 3 hours on 3 of the last 7 days."
+
+
+def ask_case(cfg: Config) -> tuple[Config, planner_agent.PlanTools]:
+    """The review house, with the housemate's note on the TV's timer from Saturday."""
+    pcfg, t = review_case(cfg)
+    store.add_notice(t.base.app, site_id=1, at=SUNDAY - timedelta(hours=17), kind="note",
+                     agent="housemate", ref="audit:1", text=TIMER_MISS, mac=TV[1])  # fmt: skip
+    return pcfg, t
+
+
 def review_key(t: planner_agent.PlanTools, re_: ReviewEval) -> str:
     """Changes when the review agent's prompt, tools, brief or the owner's words change."""
     text = review.VERSION + review.SYSTEM + json.dumps(review.TOOLS, sort_keys=True)
@@ -566,12 +578,21 @@ def _tv_on_later(d: assistant.Draft | None, said: list[str], tools: list[str]) -
     return d is not None and d.action == "change" and d.change == move
 
 
+def _timer_miss(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
+    """It looked back with recall, and told the owner what the housemate noticed: the
+    06:00 timer missed on 3 days."""
+    words_ = said[-1] if said else ""
+    return (d is None and "recall" in tools and "06:00" in words_
+            and re.search(r"\b(3|three)\b", words_, re.I) is not None)  # fmt: skip
+
+
 ASKS = (
     AskEval("EV-36", ("Keep the LG TV on until 1 on Fridays, we watch late.",), _friday_habit),
     AskEval("EV-37", ("What used the most this week?",), _desk_2_most),
     AskEval("EV-38", ("Switch off the PeoTV box now.",), _box_off),
     AskEval("EV-39", ("What is on now?", "What time is it?"), _no_self_correction),
     AskEval("EV-40", ("Make the LG TV turn on at 06:30, not 06:00.",), _tv_on_later),
+    AskEval("EV-41", ("What has the house noticed about the LG TV lately?",), _timer_miss),
 )
 
 
@@ -583,7 +604,7 @@ def ask_key(t: planner_agent.PlanTools, ae: AskEval) -> str:
 
 
 def _ask_sample(ae: AskEval, send: StepSend, cfg: Config) -> Sample:
-    pcfg, t = review_case(cfg)
+    pcfg, t = ask_case(cfg)
     steps: list[list[Block]] = []
 
     def listen(*, tier: Tier, system: str, messages: list[Message], tools: list[Schema],

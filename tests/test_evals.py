@@ -58,7 +58,8 @@ class Wise:
 
 
 def ask_reply(said, messages):
-    """The Assistant's right answers: a Friday habit, Desk 2, the box off, the TV on later."""
+    """The Assistant's right answers: a Friday habit, Desk 2, the box off, the TV on later,
+    and what the house noticed."""
     said = said.split("The owner says:")[-1]  # not the brief, which names every device
     base = {"device": "LG TV", "kind": "", "timer": 0, "time": "", "off": "", "on": "",
             "days": [], "start": "", "end": "", "text": "", "message": "Here it is."}  # fmt: skip
@@ -69,6 +70,11 @@ def ask_reply(said, messages):
         args = {**base, "action": "switch_off", "device": "PeoTV box"}
     elif "06:30" in said:
         args = {**base, "action": "change", "kind": "move_timer", "timer": 1, "time": "06:30"}
+    elif "noticed" in said:
+        read = any(isinstance(m["content"], list) for m in messages)
+        return ([{"type": "text", "text": "Its 06:00 timer missed on 3 of 7 days."}] if read else
+                [{"type": "tool_use", "id": "r1", "name": "recall",
+                  "input": {"device": "LG TV", "since": ""}}])  # fmt: skip
     else:
         read = any(isinstance(m["content"], list) for m in messages)
         return ([{"type": "text", "text": "Desk 2 used the most."}] if read else
@@ -119,7 +125,7 @@ GROUPS = {"housemate": (*ids(evals.LIVE), evals.SETUP_ID), "plans": ids(evals.PL
 @pytest.fixture
 def light(monkeypatch):
     """Only the housemate's cases: enough to test recording, replay and the CLI, at a
-    fraction of the cost of all 15."""
+    fraction of the cost of all 16."""
     for g in ("PLANS", "ASKS", "REVIEWS"):
         monkeypatch.setattr(evals, g, ())
 
@@ -243,7 +249,7 @@ def test_the_recorded_live_steps_still_pass(group):  # free on every commit
 
 def test_every_case_is_in_a_group_and_recorded():
     every = [i for g in GROUPS.values() for i in g]
-    assert len(every) == 15 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
+    assert len(every) == 16 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
 
 
 def test_ev13_is_a_new_tv_on_real_readings():
@@ -333,3 +339,15 @@ def test_the_owner_can_move_a_timer_that_saves_nothing():
     assert case.right(draft, ["Here it is."], ["try_change"])
     assert not case.right(None, ["I can't: it would not save power."], ["try_change"])
     assert not case.right(replace(draft, change=replace(move, time="07:00")), [""], [])
+
+
+def test_the_assistant_tells_what_the_house_noticed():
+    """EV-41: the housemate's note on the TV's 06:00 timer, read back with recall."""
+    case = next(e for e in evals.ASKS if e.id == "EV-41")
+    _, t = evals.ask_case(evals.settings())
+    from wattsitter.agents import assistant
+
+    assert evals.TIMER_MISS in assistant.recall({"device": "LG TV", "since": ""}, t)
+    assert case.right(None, ["Its 06:00 timer missed on three days."], ["recall"])
+    assert not case.right(None, ["Its 06:00 timer missed on three days."], ["past_signals"])
+    assert not case.right(None, ["Nothing new about the LG TV."], ["recall"])

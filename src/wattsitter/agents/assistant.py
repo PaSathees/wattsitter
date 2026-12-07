@@ -1,9 +1,10 @@
 """The Assistant (5d, ADR-010): answers the owner's questions about the home's electricity,
 and drafts what the owner asks for. It never writes by itself.
 
-It reads with the housemate's read tools, plus `month` (the goal and this week's plan) and
-`try_change` (code replays 14 days and runs the plan item checks). It ends a request with
-`propose`, which code checks before the owner sees it:
+It reads with the housemate's read tools, plus `month` (the goal and this week's plan),
+`recall` (the timeline: what the house noticed and the owner decided, C1) and `try_change`
+(code replays 14 days and runs the plan item checks). It ends a request with `propose`,
+which code checks before the owner sees it:
 - habit: something normal ("the TV runs late on Fridays"); the housemate stops asking then.
 - change: a timer moved, or a new off and on pair on any days, for a device set to write.
 - switch_off: switch a device set to write off now, with the inbox's day of undo.
@@ -14,20 +15,21 @@ device up stays in the setup chat on the Devices page.
 import re
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from wattsitter import checks, config, goal, house, planner, store
+from wattsitter import checks, config, goal, house, planner, store, timeline
 from wattsitter.agents import base as loop
 from wattsitter.agents import review
 from wattsitter.agents.base import system_word, tool
 from wattsitter.agents.housemate import TOOLS as LOOK_TOOLS
 from wattsitter.agents.planner import PlanTools
+from wattsitter.agents.tools import LOCAL
 from wattsitter.devices.base import day_bits, days_words, describe
 from wattsitter.llm import Llm
 
-VERSION = "assistant-v3"  # change it with any change to SYSTEM or the tools
+VERSION = "assistant-v4"  # change it with any change to SYSTEM or the tools
 TIER = "small"
 TEXT_MAX = 200  # characters in a habit's words: they go into later prompts
 ACTIONS = ("habit", "change", "anyway", "switch_off")
@@ -39,8 +41,9 @@ SYSTEM = """You help the owner of a home understand and run its electricity. The
 lists the devices, the month against the owner's carbon goal, and the time now.
 
 Answer in one to three short sentences, in plain words, for a phone. Look before you \
-answer: use the tools for what a device draws, used or cost, and its usual week. Ask one \
-question at a time if you need to.
+answer: use the tools for what a device draws, used or cost, and its usual week, and \
+recall for what the house noticed or the owner decided before. Ask one question at a time \
+if you need to.
 
 When the owner asks for something, call propose once, and the owner taps to do it:
 - habit: something normal for the owner, e.g. "keep the TV on until 1 on Fridays", "we \
@@ -71,6 +74,14 @@ DAYS = {"type": "array", "items": {"type": "string", "enum": [
     "description": "the days, as names; empty if not used"}  # fmt: skip
 TIME = {"type": "string", "description": "HH:MM, or empty if not used"}
 MONTH = tool("month", "The month against the carbon goal, and this week's plan.", {})
+RECALL = tool(
+    "recall", "What the house noticed, asked or planned, and what the owner decided, newest"
+    " first: notes, questions, alerts, the weekly plan, changes used or said Not now to.",
+    {"device": {**DEVICE, "description": "the device's name as the brief shows it, or empty"
+                " for the whole home"},
+     "since": {**TIME, "description": "local YYYY-MM-DD HH:MM to look back to; empty for the"
+               " last 7 days"}},
+)  # fmt: skip
 PROPOSE = tool(
     "propose", "What the owner asked for, as a draft they tap. Nothing is done until then.",
     {"action": {"type": "string", "enum": list(ACTIONS)},
@@ -88,11 +99,13 @@ PROPOSE = tool(
      "message": {"type": "string", "description": "what you say with it, 1 or 2 sentences"}},
 )  # fmt: skip
 READS = ("device", "power", "usual", "house_now", "past_signals", "cost")
-TOOLS = [t for t in LOOK_TOOLS if t["name"] in READS] + [MONTH, review.TRY, PROPOSE]
+TOOLS = [t for t in LOOK_TOOLS if t["name"] in READS] + [MONTH, RECALL, review.TRY, PROPOSE]
 STEPS = {"device": "reading about the device", "power": "looking at its power",
          "usual": "looking at its usual week", "house_now": "looking at the whole house",
          "past_signals": "looking at what happened", "cost": "working out what it used",
-         "month": "looking at the month", "try_change": "trying that change"}  # fmt: skip
+         "month": "looking at the month", "recall": "looking back at what happened",
+         "try_change": "trying that change"}  # fmt: skip
+BACK = timedelta(days=7)  # recall's look back when the model gives no since
 
 
 @dataclass(frozen=True)
@@ -178,6 +191,24 @@ def try_change(raw: dict[str, Any], t: PlanTools) -> str:
         f"{head} Allowed if the owner still wants it, after you tell them those days.")  # fmt: skip
 
 
+def recall(raw: dict[str, Any], t: PlanTools) -> str:
+    """recall: the timeline since a time, one device's or the whole home's, in lines."""
+    b = t.base
+    try:
+        mac = review.device_plug(t, str(raw["device"]))[1] if raw["device"] else None
+    except ValueError as err:
+        return f"Error: {err}"
+    try:
+        since = (datetime.strptime(raw["since"], LOCAL).replace(tzinfo=ZoneInfo(b.cfg.tz))
+                 if raw["since"] else b.now - BACK)  # fmt: skip
+    except ValueError:
+        return "Error: since is a local time as YYYY-MM-DD HH:MM, or empty"
+    names = {m: config.device(b.cfg, p).name for p in b.cfg.plugs
+             if (m := store.plug_mac(b.app, name=p))}  # fmt: skip
+    found = timeline.entries(b.app, site_id=b.site_id, now=b.now, since=since, mac=mac)
+    return timeline.say(found, names=names, since=since, tz=b.cfg.tz)
+
+
 def parse(raw: dict[str, Any], t: PlanTools) -> Draft:
     """propose's input as a Draft, checked by code. A wrong value fails here, with a reason."""
     action = str(raw["action"])
@@ -233,7 +264,8 @@ def reply(talk: list[tuple[str, str]], *, tools: PlanTools, llm: Llm, run_id: st
     spec = loop.Spec("assistant", VERSION, SYSTEM, TIER, TOOLS, brief(tools, device),
                      lambda raw: parse(raw, tools), names, STEPS,
                      {"try_change": lambda raw: try_change(raw, tools),
-                      "month": lambda _raw: month(tools)},
+                      "month": lambda _raw: month(tools),
+                      "recall": lambda raw: recall(raw, tools)},
                      keep=("usual",))  # open for days: the rest is read again  # fmt: skip
     return loop.reply(spec, talk, tools=tools, llm=llm, run_id=run_id, on_event=on_event,
                       earlier=earlier)  # fmt: skip

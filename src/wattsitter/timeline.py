@@ -18,6 +18,7 @@ LIMIT = 10  # lines the model gets: the newest
 WHO = {"housemate": "Housemate", "planner": "Weekly plan", "hub": "Hub"}
 DID = {"note": " noted", "ask": " asked you", "alert": " alert", "plan": ""}
 DECIDED = {"done": "You used:", "not_now": "You said Not now to", "failed": "The change failed:"}
+AGAIN = " (you allowed it again later)"  # F10: a Not now taken back
 
 
 @dataclass(frozen=True)
@@ -34,12 +35,12 @@ def entries(app: Connection, *, site_id: int, now: datetime, since: datetime,
         Entry(n.at, n.mac, f"{WHO.get(n.agent, n.agent)}{DID.get(n.kind, '')}: {n.text}")
         for n in store.notices(app, site_id=site_id, now=now, mac=mac, since=since)
     ]
-    for item, reason in store.decided_items(app, site_id=site_id, mac=mac):
+    for item, reason, again in store.decided_items(app, site_id=site_id, mac=mac):
         at = datetime.fromisoformat(item.decided)
         if since <= at <= now:
             what = f"{item.was} to {item.becomes}" if item.was else item.becomes
-            found.append(Entry(at, item.plug_mac, f"{DECIDED[item.status]} {what}"
-                               + (f": {reason}" if reason else "")))  # fmt: skip
+            text = f"{DECIDED[item.status]} {what}" + (f": {reason}" if reason else "")
+            found.append(Entry(at, item.plug_mac, text + (AGAIN if again else "")))
     return sorted(found, key=lambda e: e.at, reverse=True)
 
 
@@ -54,7 +55,7 @@ def say(found: list[Entry], *, names: Mapping[str, str], since: datetime, tz: st
         for e in found[:LIMIT]
     ]
     if (more := len(found) - LIMIT) > 0:
-        lines.append(f"{more} older not shown: ask with a later since, or for one device.")
+        lines.append(f"{more} older not shown.")  # a later since shows fewer, never these
     return "\n".join(lines)
 
 

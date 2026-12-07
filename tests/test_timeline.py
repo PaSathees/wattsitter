@@ -74,7 +74,14 @@ def test_recall_shows_only_the_newest_lines(t):
     lines = recall(t).splitlines()
     assert len(lines) == 1 + timeline.LIMIT + 1
     assert lines[1] == "Sun 15 Nov 02:29 · LG TV · Hub alert: Alert 0."
-    assert lines[-1] == "4 older not shown: ask with a later since, or for one device."
+    assert lines[-1] == "4 older not shown."
+
+
+def test_a_not_now_allowed_again_says_so(t):
+    """F10: the owner took the Not now back, so the model must not say it still stands."""
+    tv = next(i for i in store.plan_items(t.base.app, plan_id=1) if i.plug_mac == evals.TV[1])
+    store.allow_again(t.base.app, site_id=1, item_id=tv.id, now=evals.SUNDAY)
+    assert recall(t).splitlines()[1].endswith("weekends. (you allowed it again later)")
 
 
 def test_done_and_failed_changes_are_there_too(t):

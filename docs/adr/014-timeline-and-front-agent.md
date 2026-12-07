@@ -1,0 +1,44 @@
+# ADR-014: One timeline, one front agent, a hybrid context
+
+Status: proposed
+Date: 2026-12-07
+Serves: FR-17, FR-33, NFR-10, NFR-12
+Amends: ADR-010
+
+## Context
+
+The four agents each have a page and a chat of their own. The housemate posts notes on Home. The Planner has a Plan page and a chat for each item. The Assistant has Ask. The setup agent has a chat on Devices. So the owner has to know which agent to go to. Worse, each agent forgets what the others saw. On 7 Dec the housemate noted that the LG TV's 06:00 timer missed on 3 days. When the owner then asked Ask "why didn't the TV come on?", the Assistant could not see that note.
+
+Recall (C1, 2026-12-07) gave the Assistant a tool to read what the others posted. That fixes the memory. It does not fix the many doors.
+
+## Options
+1. Keep the pages and chats as they are. Add more read tools.
+2. One timeline and one front agent. Every agent posts to one scroll, newest last, and there is one message box. The front agent answers and calls the others as tools: setup, plan talk, changes.
+3. A full multi-agent framework (LangGraph or similar): agents hand off to each other in a graph, with a supervisor.
+
+## Decision
+
+Option 2, built in slices on one branch.
+
+**The timeline is the shared memory.** It holds the housemate's notes and questions, the week's plan, alerts, chats, drafts and the owner's taps, each with its time and device. Code builds it from the rows that exist today (notices, chat turns, plan items, audit). No new store for history.
+
+**One front agent, "Wattsitter".** It is the Assistant, with the others as tools. A tool call runs the specialist's own loop, prompt, model and evals, and returns its draft. Each specialist keeps its one job from ADR-010. So the owner talks to one voice, and each job is still tested on its own.
+
+**The context is hybrid, like a coding agent's.**
+- Code finds the focus: the post replied to, device names and aliases ("LGTV", "the telly"), and the last turn's device.
+- Code packs a small core in capped slots: the time, the goal line, the focus device's card, timers, habits, Not now, and its newest timeline lines. Every reading has its time.
+- For anything more, the model calls `recall(device, since)` over the timeline, as a coding agent greps a repo.
+- The pack is saved in the run's trace. "What I used" under an answer shows it.
+
+**Our own loop stays (ADR-009).** No LangGraph. Hand-offs are tool calls inside one short run. Nothing waits in a graph for the owner (ADR-004).
+
+**Safety does not change.** Maths stays in code. Only the owner's tap writes, through the Actuator.
+
+## Consequences
+
+- One page to learn. Tabs go from five to three: Timeline, Devices, Insights. Home's charts and Patterns move to Insights. The Plan opens in place in the timeline, not on its own page.
+- Old links (/ask, /plan, chats) redirect to the timeline, so nothing the phone has saved breaks.
+- The front agent's prompt grows by one line per specialist tool. Its brief shrinks: the full device list becomes the focus pack plus recall.
+- New evals: the right specialist is called, the right context is used, and a missing fact leads to recall.
+- A cost: the core pack is about 1,000 tokens a turn. Prompt caching keeps the fixed part at about a tenth of the price.
+- Slices: T0 this ADR and a clickable mock. T1 the timeline page from existing rows, with no AI change. T2 one message box on the Assistant, with the context builder and "What I used". T3 setup and plan talk as tools; old chats redirect. T4 the housemate and the Planner post to the timeline; questions are answered in place. T5 evals, then the three tabs.

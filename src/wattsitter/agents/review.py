@@ -23,7 +23,7 @@ from wattsitter.agents.planner import PlanTools, week_start
 from wattsitter.devices.base import DAY_SETS, WEEK, describe
 from wattsitter.llm import Llm
 
-VERSION = "review-v1"  # change it with any change to SYSTEM or the tools
+VERSION = "review-v2"  # change it with any change to SYSTEM or the tools
 MAX_STEPS = loop.MAX_STEPS
 TIERS = {"item": "small", "plan": "mid"}  # one item: Haiku-class; the whole plan: Sonnet-class
 REASON_MAX = 200  # characters in a kept reason: it goes into later plans' prompts
@@ -289,8 +289,10 @@ def days(names: Any) -> str:  # noqa: ANN401 (the model's JSON)
     return next((name for name, b in DAY_SETS.items() if b == bits), bits)
 
 
-def checked(t: PlanTools, plug: str, change: planner.Change) -> tuple[planner.WhatIf, str]:
-    """The change's what_if, and why it is not allowed ("" if it is): the plan item checks."""
+def checked(t: PlanTools, plug: str, change: planner.Change, *, asked: bool = False
+            ) -> tuple[planner.WhatIf, str]:  # fmt: skip
+    """The change's what_if, and why it is not allowed ("" if it is): the plan item checks.
+    asked: the owner asked for it (in Ask), so it need not save anything."""
     b = t.base
     mac = store.plug_mac(b.app, name=plug) or ""
     dev = config.device(b.cfg, plug, store.learned(b.app, mac=mac))
@@ -299,7 +301,8 @@ def checked(t: PlanTools, plug: str, change: planner.Change) -> tuple[planner.Wh
                              timers=store.load_timers(b.app, mac=mac),
                              timers_on=store.timers_on(b.app, mac=mac), result=r,
                              refused=store.refused(b.app, mac=mac,
-                                                   since=b.now - planner.NOT_NOW))  # fmt: skip
+                                                   since=b.now - planner.NOT_NOW),
+                             asked=asked)  # fmt: skip
     return r, (bad or "").split(": ", 1)[-1]
 
 

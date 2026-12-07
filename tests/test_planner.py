@@ -152,9 +152,9 @@ MEDIA = Card("media")
 
 
 def check(change=MOVE, device=BOX, card=MEDIA, timers=TIMERS, timers_on=True,
-          result=GOOD, refused=()):  # fmt: skip
+          result=GOOD, refused=(), asked=False):  # fmt: skip
     return check_item(change, device=device, card=card, timers=timers, timers_on=timers_on,
-                      result=result, refused=refused)  # fmt: skip
+                      result=result, refused=refused, asked=asked)  # fmt: skip
 
 
 LATE = Rule("latest_off", "02:00", True, "The TVs may run until 02:00")
@@ -185,7 +185,11 @@ FULL = [Timer(n, True, 0, "03:00", 0, "1111111", True, 1, 0) for n in range(9, 1
      ({"refused": [MOVE.to_json()]}, "not now: the owner said Not now to this in the last 14"),
      ({"result": WhatIf(0.06, 0.0, 3, 14, "x")}, None),  # 1 to 3 days: only to talk over
      ({"result": WhatIf(0.06, 0.0, 4, 14, "x")}, "used: PeoTV box was in use in the new off"),
-     ({"result": WhatIf(0.0, 0.06, 0, 14, "x")}, "no saving: it would not use less")],
+     ({"result": WhatIf(0.0, 0.06, 0, 14, "x")}, "no saving: it would not use less"),
+     # the owner asked for it: a change that saves nothing is theirs to make
+     ({"result": WhatIf(0.0, 0.06, 0, 14, "x"), "asked": True}, None),
+     ({"result": WhatIf(0.06, 0.0, 4, 14, "x"), "asked": True}, "used: PeoTV box was in use"),
+     ({"timers_on": False, "asked": True}, "timers: PeoTV box's plug has its Timers switch")],
 )  # fmt: skip
 def test_check_item(kw, why):
     got = check(**kw)

@@ -140,6 +140,36 @@ def test_try_change_says_allowed_after_the_owner_hears_the_days(house_):
         "Error: LG TV has no timer 9")  # fmt: skip
 
 
+def test_the_owner_may_ask_for_a_change_that_saves_nothing(house_):
+    """Chat 9 on the hub: "LG TV on at 06:30" was refused as "it would not use less". The
+    no saving rule is for the Planner's own ideas; the plan talk still keeps it."""
+    _, t = house_
+    args = raw("change", kind="move_timer", timer=1, time="06:30")
+    said = assistant.try_change(args, t)
+    assert "No saving" in said and said.endswith("Allowed.")
+    d = assistant.parse(args, t)
+    assert (d.action, d.change) == (
+        "change",
+        planner.Change("move_timer", slot=1, time="06:30", from_time="06:00"),
+    )
+    plug, _, change = review.build_change(args, t)
+    assert review.checked(t, plug, change)[1] == "it would not use less"
+
+
+def test_earlier_replies_come_with_a_note_not_to_correct_them():
+    """Chat 9: the model saw its old numbers with no reading behind them, and the time moved
+    on, so it "corrected" right answers. A first question gets no note."""
+    from wattsitter.agents import base as loop
+
+    talk = [("agent", "Hello."), ("owner", "What is on?"), ("agent", "Desk 2, 25 W."),
+            ("owner", "What time is it?")]  # fmt: skip
+    first = loop._messages(talk, "Brief.", ())[0]["content"]  # pyright: ignore[reportPrivateUsage]
+    assert loop.EARLIER_REPLIES in first
+    assert "never correct" in loop.EARLIER_REPLIES
+    alone = loop._messages(talk[:2], "Brief.", ())[0]["content"]  # pyright: ignore[reportPrivateUsage]
+    assert loop.EARLIER_REPLIES not in alone
+
+
 def test_a_saved_habit_is_kept_for_the_device(house_):
     _, t = house_
     d = assistant.parse(FRIDAY, t)

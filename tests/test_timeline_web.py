@@ -61,13 +61,14 @@ def test_a_chat_is_one_group_with_its_log(client):
 
 
 def test_each_chat_message_shows_who_said_it_like_a_post(client):
-    """The owner's words wear a person, Wattsitter's wear its logo, both at post size, so a
-    chat lines up with the posts around it."""
+    """The owner's words wear a person on the right, Wattsitter's wear its logo on the left,
+    both at post size, so a chat lines up with the posts around it."""
     c, db, _ = client
     chat_at(db, [("owner", "Is it on?", 9), ("agent", "Yes.", 9)])
     got = page(c)
     group = got[got.index('<section class="tl-chat"') :]
-    you, it = group.split('<div class="turn">')[1:3]
+    you = group.split('<div class="turn you">')[1]
+    it = group.split('<div class="turn">')[1]
     assert you.startswith('<span class="tl-you">') and "<b>You</b>" in you
     assert 'width="32"' in it and 'data-who="assistant"' in it and "<b>Wattsitter</b>" in it
 

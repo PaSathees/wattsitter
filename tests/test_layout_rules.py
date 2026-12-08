@@ -12,6 +12,7 @@ from wattsitter.web import deps, icons
 WEB = Path(deps.__file__).parent
 CSS = (WEB / "static" / "app.css").read_text()
 COMPONENTS = (WEB / "static" / "components.css").read_text()
+CHAT_JS = (WEB / "static" / "chat.js").read_text()
 
 
 def test_logs_have_a_log_icon_not_a_pulse(client):
@@ -114,3 +115,18 @@ def test_an_icon_row_stays_one_line_so_the_bell_never_drops():
 def test_the_timeline_filters_are_bare_icons_with_no_outline():
     chip = re.search(r"\.tl-filters \.chip \{[^}]*\}", CSS)
     assert chip and "border: 0" in chip.group() and "1px solid" not in chip.group()
+
+
+def test_your_side_of_a_chat_is_on_the_right():
+    """Your words sit on the right, the agents' on the left, as in a messages app."""
+    you = re.search(r"\.turn\.you \{[^}]*\}", CSS)
+    assert you and "flex-direction: row-reverse" in you.group()
+    body = re.search(r"\.turn\.you \.turn-body \{[^}]*\}", CSS)
+    assert body and "align-items: flex-end" in body.group()
+
+
+def test_a_tap_on_send_or_the_mic_keeps_the_box_in_focus():
+    """While you type on a phone the tab bar hides. A tap on Send took the focus away first,
+    so the tab bar came back, the bar moved up, and the tap missed Send."""
+    assert 'form.querySelectorAll("button").forEach' in CHAT_JS
+    assert '.addEventListener("mousedown", (e) => e.preventDefault())' in CHAT_JS

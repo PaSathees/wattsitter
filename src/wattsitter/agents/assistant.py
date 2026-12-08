@@ -34,7 +34,7 @@ from wattsitter.agents.base import system_word, tool
 from wattsitter.agents.housemate import TOOLS as LOOK_TOOLS
 from wattsitter.agents.planner import PlanTools
 from wattsitter.agents.tools import LOCAL
-from wattsitter.devices.base import day_bits, days_words
+from wattsitter.devices.base import change_words, day_bits, days_words
 from wattsitter.llm import Llm
 
 VERSION = "assistant-v6"  # change it with any change to SYSTEM or the tools
@@ -256,7 +256,7 @@ def parse(raw: dict[str, Any], t: PlanTools) -> Draft:
     if action == "add" and store.latest_plan(t.base.app, site_id=t.base.site_id) is None:
         raise ValueError("there is no plan yet: do it now with change instead")
     was, becomes = review.timer_words(t, plug, change)
-    return Draft(action, plug, name, f"{was} to {becomes}", change, r.text(), r.used_days,
+    return Draft(action, plug, name, change_words(was, becomes), change, r.text(), r.used_days,
                  wh=round(r.net_kwh * 1000), was=was, becomes=becomes, draws=r.draws())  # fmt: skip
 
 

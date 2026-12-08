@@ -36,7 +36,7 @@ Option 2, built in slices on one branch.
 
 ## Consequences
 
-- One page to learn. The bottom bar is Timeline, Insights, Devices, then Logs and Settings (no more top icons); a desktop sidebar has the first three, Logs and Settings at its foot. Home's charts, Patterns and the Plan are Insights' own three tabs, each with an icon. On a phone the Timeline's filters and Insights' tabs show only icons, the chosen one with its name; the bell ends that row. The month's goal sits under the filters. A chat message wears its speaker's picture, like a post. The newest plan's changes also open in place in the timeline.
+- One page to learn. The bottom bar is Timeline, Insights, Devices, then Logs and Settings (no more top icons); a desktop sidebar has the first three, Logs and Settings at its foot. Home's charts, Patterns and the Plan are Insights' own three tabs, each with an icon. On a phone the Timeline's filters and Insights' tabs show only icons, the chosen one with its name; the bell ends that row. The month's goal sits under the filters. A chat message wears its speaker's picture, like a post; your side is on the right. The newest plan's changes also open in place in the timeline.
 - Old links (/ask, chats) redirect to the timeline, so nothing the phone has saved breaks. "/" opens the timeline; Home is now Insights (/insights). The Plan page stays for its full detail (the month table, Paused, Earlier), as an Insights tab; its Talk posts into the timeline chat. A notice opens the timeline at its post.
 - The front agent's prompt grows by one line per specialist tool. Its brief shrinks: the full device list becomes the focus pack plus recall.
 - New evals: the right specialist is called, the right context is used, and a missing fact leads to recall.

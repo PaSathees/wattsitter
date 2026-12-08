@@ -12,6 +12,7 @@ from sqlite3 import Connection
 from zoneinfo import ZoneInfo
 
 from wattsitter import store
+from wattsitter.devices.base import change_words
 
 LIMIT = 10  # recall's lines: the newest
 WHO = {"housemate": "Housemate", "planner": "Weekly plan", "hub": "Hub"}
@@ -95,7 +96,7 @@ def _decided(app: Connection, site_id: int, now: datetime, since: datetime,
     for item, reason, again in store.decided_items(app, site_id=site_id, mac=mac):
         at = datetime.fromisoformat(item.decided)
         if since <= at <= now:
-            what = f"{item.was} → {item.becomes}" if item.was else item.becomes
+            what = change_words(item.was, item.becomes)
             text = f"{DECIDED[item.status]} {what}" + (f": {reason}" if reason else "")
             found.append(Post(at, "you", "decided", item.plug_mac,
                               text + (AGAIN if again else ""), "/plan"))  # fmt: skip

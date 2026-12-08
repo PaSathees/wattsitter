@@ -111,6 +111,12 @@ def describe(t: Timer) -> str:
     return ", ".join(parts)
 
 
+def change_words(was: str, becomes: str) -> str:
+    """A change as the owner reads it: 'Off at 01:00 → Off at 23:30'. Only the new part
+    when there was nothing before, such as 'Switch it off at the wall'."""
+    return f"{was} → {becomes}" if was else becomes
+
+
 def day_bits(days: str) -> str | None:
     """A timer's days as Tasmota's 7 chars, Sunday first: a DAY_SETS name, or the 7 chars
     themselves ("1111100": Sunday to Thursday). None if neither, or no day at all."""

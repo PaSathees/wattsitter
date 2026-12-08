@@ -6,13 +6,16 @@
     message box, laid out as a chat (only the middle scrolls). -#}
 {% macro act(href, label, name, cls="") %}<a class="tl-act{{ cls }}" href="{{ href }}" aria-label="{{ label }}" title="{{ label }}">{{ icon(name) }}</a>{% endmacro %}
 {% block body_class %}chat-page tl-page{% endblock %}
+{% from "_bell.html" import bell_icon with context %}
+{% block bell %}{% endblock %}{# at the end of the filter row instead #}
 {#- Pinned: only the feed scrolls under the title, the month's goal and the filters -#}
-{% block header %}<header class="tl-top"><h1 class="tl-title">Timeline</h1>
+{% block header %}<header class="tl-top"><h1 class="tl-title phone-sr">Timeline</h1>
 {% if month %}<a class="tl-goal" href="/plan" aria-label="This month against the goal. Open the plan.">{{ goal_bar(month, short=true) }}</a>{% endif %}
 
 <nav class="tl-filters chips" aria-label="Show posts from">
   <a class="chip" href="/timeline"{% if not who %} aria-current="true"{% endif %}>All</a>
-  {% for key, label in filters.items() %}<a class="chip" href="/timeline?who={{ key }}"{% if who == key %} aria-current="true"{% endif %}>{{ agent(key if key != "setup" else "hub", 18, false) }}{{ label }}</a>{% endfor %}
+  {% for key, label in filters.items() %}<a class="chip" href="/timeline?who={{ key }}"{% if who == key %} aria-current="true"{% endif %} title="{{ label }}">{{ agent(key if key != "setup" else "hub", 18, false) }}<span class="lbl">{{ label }}</span></a>{% endfor %}
+  {% if bell is not none %}{{ bell_icon("row-ic") }}{% endif %}
 </nav>
 </header>{% endblock %}
 {% block main %}
@@ -40,7 +43,7 @@
   </section>
   {% if i.fold %}</details>{% endif %}
   {% else %}
-  <article class="tl-post">
+  <article class="tl-post"{% if i.notice %} id="n-{{ i.notice }}"{% endif %}>
     {% if i.you %}<span class="tl-you">{{ icon("user") }}</span>{% else %}{{ agent(i.animal, 32, false) }}{% endif %}
     <div class="tl-body">
       <p class="tl-who caption"><b>{{ i.name }}</b> {{ i.at }}{% if i.device %} · {{ i.device }}{% endif %}{% if i.says %}<span class="tl-tag">{{ i.says }}</span>{% endif %}<span class="tl-links">{% if i.link %}{{ act(i.link, i.opens, i.icon) }}{% endif %}{% if i.plug %}{{ act("/timeline?plug=" ~ i.plug, "Ask about this", "ask", " tl-ask") }}{% endif %}</span></p>

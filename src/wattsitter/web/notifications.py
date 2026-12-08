@@ -17,6 +17,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from wattsitter import jobs, notify, prefs, store
 from wattsitter.store import Notice
 from wattsitter.web import fmt, home, login
+from wattsitter.web import timeline as tl
 from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, Tok, pages, require
 
 router = APIRouter()
@@ -95,8 +96,9 @@ def read_all(tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
 
 @router.get("/n/{ids}/{tok}")
 def opened(ids: str, tok: str, key: Secret, now: Now, data: Db) -> RedirectResponse:
-    """A notice opened, here or from its phone push: mark it read, then show it. Several
-    (the night's questions), or a question, open the list, where they can be answered."""
+    """A notice opened, here or from its phone push: mark it read, then show its post on the
+    Timeline (a question is answered there). Several (the night's questions) open the list;
+    one older than the Timeline reaches opens its own page."""
     if not notify.valid(key, tok, "read", ids):
         raise HTTPException(403, "Not a link from this hub")
     numbers = ids.split(",")
@@ -107,5 +109,9 @@ def opened(ids: str, tok: str, key: Secret, now: Now, data: Db) -> RedirectRespo
     if not found:
         raise HTTPException(404, "No such notice")
     store.read_notices(db, site_id=site, now=now, ids=[n.id for n in found])
-    one = found[0] if len(found) == 1 and found[0].kind != "ask" else None
-    return RedirectResponse(one.link if one and one.link else "/notifications", status_code=303)
+    if len(found) > 1:
+        return RedirectResponse("/notifications", status_code=303)
+    one = found[0]
+    days = max(tl.WEEK, (now - one.at).days + 1)
+    where = f"/timeline?days={days}#n-{one.id}" if days <= tl.MOST else one.link
+    return RedirectResponse(where or "/notifications", status_code=303)

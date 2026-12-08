@@ -4,11 +4,9 @@ region has one plain name."""
 
 import re
 from dataclasses import replace
-from datetime import timedelta
 
 import pytest
 
-from tests.test_app import NOW
 from tests.test_home import STATUS
 from wattsitter import app as web
 from wattsitter import store
@@ -19,28 +17,10 @@ def flat(text: str) -> str:
     return " ".join(text.split())
 
 
-def test_todays_notes_say_so(client):
+def test_settings_is_the_last_tab_and_marked_on_its_own_page(client):
     c, _, _ = client
-    page = flat(c.get("/insights").text)
-    assert "Today&#39;s notes" in page and "NotesActivity" not in page
-    assert 'class="narrow-only">Notes' not in page  # one title at every width
-
-
-def test_a_note_from_yesterday_says_yesterday(client):
-    c, db, _ = client
-    store.add_audit(db, site_id=1, at=NOW - timedelta(hours=10), actor="code", action="note",
-                    ref="site", detail={"text": "Late one"})  # fmt: skip
-    page = flat(c.get("/insights").text)  # NOW is 07:00 in Colombo; the note 21:00 the night before
-    assert "Notes since yesterday" in page and "Yesterday 21:00" in page
-
-
-def test_settings_has_a_gear_beside_the_bell(client):
-    c, _, _ = client
-    page = flat(c.get("/insights").text)
-    assert '<a class="top-ic gear" href="/settings" aria-label="Settings"' in page
-    assert 'class="top-ic gear" href="/settings" aria-label="Settings" aria-current="page"' in flat(
-        c.get("/settings").text
-    )
+    page = flat(c.get("/settings").text)
+    assert '<a class="tab" href="/settings" aria-current="page">' in page
 
 
 @pytest.mark.parametrize("path", ["/settings", "/notifications", "/devices/Plug-1"])
@@ -88,5 +68,5 @@ def test_device_groups_are_headings(client):
 def test_home_regions_have_names(client):
     c, _, _ = client
     page = flat(c.get("/insights").text)
-    for name in ("Needs you", "Devices on now", "Today&#39;s notes", "AI this month"):
+    for name in ("Devices on now", "AI this month"):
         assert re.search(rf'<section [^>]*aria-label="{name}"', page), name

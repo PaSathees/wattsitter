@@ -168,7 +168,7 @@ def test_a_device_name_with_a_script_shows_as_text(client):
     web.app.dependency_overrides[web.settings] = lambda: replace(
         cfg, devices={**cfg.devices, "Plug-1": Device(bad)}
     )
-    page = c.get("/insights").text
+    page = c.get("/timeline").text
     assert bad not in page and "&lt;script&gt;alert(1)&lt;/script&gt;" in page
 
 

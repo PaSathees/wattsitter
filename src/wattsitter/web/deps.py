@@ -63,6 +63,14 @@ def toast_icon(said: str) -> str:
 
 pages.env.globals["toast_icon"] = toast_icon
 
+
+def who(name: str) -> str:
+    """An agent's name for the owner: the front agent is Wattsitter (ADR-014)."""
+    return "Wattsitter" if name == "assistant" else name.capitalize()
+
+
+pages.env.filters["who"] = who
+
 TOO_LONG = 300  # characters of a message shown in a toast
 
 

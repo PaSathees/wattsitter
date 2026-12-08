@@ -323,10 +323,10 @@ def test_said_shows_only_known_words(client):
     assert "Pay here" not in c.get("/settings?said=Pay%20here").text
 
 
-def test_the_settings_page_is_the_gear_with_a_way_back(client):
+def test_the_settings_page_is_the_last_tab_with_a_way_back(client):
     c, _, _ = client
     page = flat(c.get("/settings").text)
-    assert 'class="top-ic gear" href="/settings" aria-label="Settings" aria-current="page"' in page
+    assert '<a class="tab" href="/settings" aria-current="page">' in page
     assert "data-back" in page
     assert NOW  # the fixture's clock
 
@@ -352,13 +352,13 @@ def test_a_missing_database_reads_as_an_iphone(client, tmp_path):
     assert prefs.phone_of(replace(cfg, site="elsewhere")) == "iphone"  # no such site
 
 
-def test_settings_is_at_the_desktop_sidebars_foot_and_no_tab_is_lit(client):
+def test_settings_is_at_the_desktop_sidebars_foot_and_the_last_tab(client):
     c, _, _ = client
     p = flat(c.get("/settings").text)
     side = p[p.index('<nav class="side"') : p.index("</nav>")]
     tabs = p[p.index('<nav class="tabbar"') :]
     assert '<a class="nav nav-foot" href="/settings" aria-current="page">' in side
-    assert 'href="/settings"' not in tabs and 'aria-current="page"' not in tabs
+    assert tabs.rindex('href="/settings"') > tabs.rindex('href="/activity"')  # last of the five
     home = flat(c.get("/insights").text)
     assert '<a class="nav nav-foot" href="/settings">' in home
 

@@ -71,11 +71,10 @@ def test_notes_carry_their_time_and_device(client):
 # the page
 
 
-def test_home_has_the_logo_and_name_on_top(client):
+def test_insights_names_itself_for_screen_readers_only_on_a_phone(client):
     c, _, _ = client
     page = c.get("/insights").text
-    assert '<h1 class="brandline">' in page and 'src="/static/logo.svg"' in page
-    assert "Insights</h1>" in page
+    assert '<h1 class="brandline phone-sr">Insights</h1>' in page
 
 
 def test_the_goal_line_has_its_numbers_from_goal_py_and_a_thin_bar(client):
@@ -114,48 +113,6 @@ def test_with_no_past_days_there_is_no_usual_line(client):
     add_readings(cfg_of(), [(NOW - timedelta(minutes=m), "Plug-1", 40.0 + m) for m in range(90)])
     page = c.get("/insights").text
     assert 'class="spark"' in page and 'class="usual"' not in page and "usual</span>" not in page
-
-
-def test_a_question_card_names_its_device_agent_and_time_with_icon_buttons(client):
-    c, _, _ = client
-    page = " ".join(c.get("/insights").text.split())
-    assert 'aria-label="Needs you"' in page and 'class="card question' in page
-    assert 'role="img" aria-label="Housemate"' in page and "Housemate · 07:00" in page
-    assert 'class="btn btn-primary"' in page and ">Switch off</span></button>" in page
-    assert 'class="btn btn-secondary"' in page and ">Normal</span></button>" in page
-    assert 'action="/ask/why/1"' in page and ">Why?</span></button>" in page
-
-
-def test_with_nothing_open_home_says_all_quiet_with_the_owl(client):
-    c, db, _ = client
-    db.execute("UPDATE questions SET status = 'answered'")
-    db.commit()
-    page = " ".join(c.get("/insights").text.split())
-    assert 'class="card quiet"' in page and "<b>All quiet</b>" in page
-    assert "Housemate is watching 1 plug. Nothing unusual." in page
-    assert 'width="48" height="48" viewBox="0 0 64 64" role="img" aria-label="Housemate"' in page
-    assert 'class="card question' not in page
-
-
-def test_notes_show_the_last_three_with_device_icon_and_agent_badge(client):
-    c, db, _ = client
-    for m, actor in ((40, "agent"), (30, "code"), (20, "agent")):
-        store.add_audit(db, site_id=1, at=NOW - timedelta(minutes=m), actor=actor,
-                        action="note", ref="event:1", detail={"text": f"note {m}"})  # fmt: skip
-    page = " ".join(c.get("/insights").text.split())
-    notes = page[page.index("Today&#39;s notes</h3>") :]  # one heading at every width
-    assert notes.index("note 20") < notes.index("note 30") < notes.index("note 40")
-    assert "Desk 1 ran" not in notes  # the fourth, older one waits on Activity
-    assert notes.count('class="agent-badge"') == 3 and notes.count('aria-label="Hub"') == 1
-    assert notes.count('aria-label="Housemate"') == 2 and "06:40" in notes
-    assert "All activity" not in notes  # H7: Logs is in the top bar
-
-
-def test_no_notes_says_so(client):
-    c, db, _ = client
-    db.execute("DELETE FROM audit WHERE action = 'note'")
-    db.commit()
-    assert "No notes yet today." in c.get("/insights").text
 
 
 def test_no_banner_when_nothing_is_wrong(client):
@@ -265,3 +222,13 @@ def test_the_done_toast_says_undo_and_has_no_countless_bell(client):
 def test_a_power_line_breaks_where_quarter_hours_are_missing():
     line = fmt.path([(0, 10.0), (1, 20.0), (4, 20.0), (5, 0.0)], 5, 20.0, 50, 18)
     assert line == "M0.0 9.0 L10.0 2.0 M40.0 2.0 L50.0 16.0"  # no line across 2 and 3
+
+
+def test_the_overview_is_the_month_and_what_wattsitter_did(client):
+    """The questions, notes and next step live on the Timeline now, not on the Overview."""
+    c, _, _ = client
+    page = " ".join(c.get("/insights").text.split())
+    for gone in ('aria-label="Next step"', 'aria-label="Housemate"', "See the timeline",
+                 'aria-label="Needs you"'):  # fmt: skip
+        assert gone not in page, gone
+    assert 'aria-label="What Wattsitter did"' in page

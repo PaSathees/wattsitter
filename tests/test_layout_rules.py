@@ -17,7 +17,7 @@ COMPONENTS = (WEB / "static" / "components.css").read_text()
 def test_logs_have_a_log_icon_not_a_pulse(client):
     c, _, _ = client
     page = flat(c.get("/insights").text)
-    top = page.split('<a class="top-ic logs"')[1].split("</a>")[0]
+    top = page.split('<a class="tab" href="/activity"')[1].split("</a>")[0]
     side = page.split('class="nav nav-end"')[1].split("</a>")[0]
     for link in (top, side):
         assert icons.PATHS["log"] in link and icons.PATHS["activity"] not in link
@@ -64,22 +64,6 @@ def test_a_done_timer_move_says_what_and_when_on_their_own_lines(home):
     assert 'aria-label="Undo, until Tue 03 Nov 07:00"' in row  # a screen reader still hears it
 
 
-def test_needs_you_centres_its_button_on_a_phone():
-    phone = CSS.split("/* F13 centre")[1].split("\n}\n")[0]
-    assert "@media (max-width: 560px)" in phone and ".needs-you .rows .row" in phone
-    assert "flex-basis: 100%" in phone and "justify-content: center" in phone
-
-
-def test_the_home_name_never_breaks_inside_the_word():
-    """A 320 px iPhone (Display Zoom) has 88 px beside the logo and the top icons: there the
-    name and logo shrink so "Wattsitter" fits on one line, and it never breaks mid-word."""
-    rule = CSS.split(".brandline {")[1].split("}")[0]
-    assert "white-space: nowrap" in rule and "overflow-wrap: normal" in rule
-    narrow = CSS.split("@media (max-width: 359px)")[1].split("\n}")[0]
-    assert re.search(r"\.brandline \{[^}]*font-size: 20px", narrow)
-    assert re.search(r"\.brandline img \{[^}]*width: 28px; height: 28px", narrow)
-
-
 def test_phone_rows_keep_their_right_side_in_one_piece():
     """At 320 px: a device row keeps one line for the name (watts over the switch), a
     setting's value keeps its lock, and a choice's label never breaks."""
@@ -105,3 +89,10 @@ def test_a_chat_holds_still_while_typing_on_a_phone():
     page = CSS.split("body.chat-page {")[1].split("}")[0]
     assert "position: fixed" in page and "top: var(--seen-top, 0)" in page
     assert re.search(r"body\.chat-page\.typing \.tabbar \{[^}]*display: none", CSS)
+
+
+def test_a_phone_under_400_px_names_the_plan_tab_short():
+    """Three tab names and the bell do not fit in 343 px: there the plan tab says Plan."""
+    assert ".in-short { display: none; }" in CSS
+    narrow = CSS.split("@media (max-width: 399px) {")[1].split("\n}")[0]
+    assert ".in-long { display: none; }" in narrow and ".in-short { display: inline; }" in narrow

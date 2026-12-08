@@ -36,8 +36,8 @@ Option 2, built in slices on one branch.
 
 ## Consequences
 
-- One page to learn. Tabs go from five to three: Timeline, Devices, Insights. Home's charts and Patterns move to Insights. The Plan opens in place in the timeline, not on its own page.
-- Old links (/ask, chats) redirect to the timeline, so nothing the phone has saved breaks. "/" opens the timeline; Home is now Insights (/insights). The Plan page stays for its full detail (the month table, Paused, Earlier), opened from the goal bar or Insights; the timeline shows the newest plan's open changes in place.
+- One page to learn. The bottom bar is Timeline, Insights, Devices, then Logs and Settings (no more top icons); a desktop sidebar has the first three, Logs and Settings at its foot. Home's charts, Patterns and the Plan are Insights' own three tabs. The newest plan's changes also open in place in the timeline.
+- Old links (/ask, chats) redirect to the timeline, so nothing the phone has saved breaks. "/" opens the timeline; Home is now Insights (/insights). The Plan page stays for its full detail (the month table, Paused, Earlier), as an Insights tab; its Talk posts into the timeline chat. A notice opens the timeline at its post.
 - The front agent's prompt grows by one line per specialist tool. Its brief shrinks: the full device list becomes the focus pack plus recall.
 - New evals: the right specialist is called, the right context is used, and a missing fact leads to recall.
 - A cost: the core pack is about 1,000 tokens a turn. Prompt caching keeps the fixed part at about a tenth of the price.

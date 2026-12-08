@@ -37,7 +37,7 @@ LIST_MAX = 100  # the run list shows this many, newest first
 ASK_MAX = 60  # a question as a run's title is cut after this many letters
 ANIMAL = {"housemate": "housemate", "planner": "planner", "review": "planner",
           "assistant": "assistant", "setup": "assistant"}  # fmt: skip
-NAME = {"housemate": "Housemate", "planner": "Planner", "assistant": "Assistant", "hub": "Hub"}
+NAME = {"housemate": "Housemate", "planner": "Planner", "assistant": "Wattsitter", "hub": "Hub"}
 OUTAGE = {"ai": "AI offline", "no_contact": "Lost contact with the plugs",
           "logger_stopped": "Logger stopped"}  # fmt: skip
 CHIP = {
@@ -389,11 +389,11 @@ def _run(db: Connection, site: int, run_id: str) -> Run | None:
 
 
 def _chat_home(db: Connection, site: int, chat_id: int, c: store.Chat) -> str:
-    """Where the chat itself is: its Ask page, its device's setup or the plan talk."""
+    """Where the chat itself is: its Ask page, its device's setup or the Timeline chat."""
     if c.kind == "setup":
         return f"/setup/{store.plug_of(db, site_id=site, mac=c.plug_mac)}"
     if c.kind == "review":
-        return f"/plan/talk/{c.item_id or 'all'}"
+        return "/timeline#chat"  # plan talk is in the Timeline chat now (ADR-014)
     return "/ask" if c.status == "open" else f"/ask/chats/{chat_id}"
 
 

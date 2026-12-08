@@ -9,7 +9,7 @@
 {%- set run = "/activity/runs/" ~ t.run_id if t.secs is not none else "" -%}
 {%- set n = t.steps | length -%}
 {% if joins and t.planner %}<div class="by">{{ agent("planner", 22) }}<b>Planner</b><span>joined to check this week's plan</span></div>{% endif %}
-<div class="by">{{ agent(who, 22) }}<b>{{ who | capitalize }}</b>{% if n %}<span class="did">checked {{ n }} thing{{ "s" if n != 1 }}</span>{% endif %}</div>
+<div class="by">{{ agent(who, 22) }}<b>{{ who | who }}</b>{% if n %}<span class="did">checked {{ n }} thing{{ "s" if n != 1 }}</span>{% endif %}</div>
 {% if n or run %}<div class="chips">
   {%- for c in t.chips %}{% if run %}<a class="chip" href="{{ run }}">{{ icon("check") }}{{ c }}</a>{% else %}<span class="chip">{{ icon("check") }}{{ c }}</span>{% endif %}{% endfor -%}
   {% if run %}<a class="chip run" href="{{ run }}">{{ icon("log") }}steps · {{ "%.1f" | format(t.secs) }} s</a>{% endif -%}

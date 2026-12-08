@@ -58,7 +58,7 @@ ACCESS_MEANS = {  # what each level lets Wattsitter do, in plain words
 STAYS_ON = "Switch: it can set timers {slots}, but never turns this plug off."
 SOURCE = {  # where a habit came from, as its chip: an agent's animal, else an icon
     "tap": {"icon": "check", "label": "Your tap"},
-    "chat": {"agent": "assistant", "label": "Assistant chat"},
+    "chat": {"agent": "assistant", "label": "Wattsitter chat"},
     "setup": {"agent": "assistant", "label": "You taught it"},
 }
 ON_W = readings.STANDBY_W  # a relay on under this is standby; no relay known: this or more is on

@@ -117,12 +117,6 @@ def lkr_words(x: float) -> str:
     return f"LKR {x:,.0f}"
 
 
-def saving_words(kwh: float, r: config.Rates) -> str:
-    """ "1.43 kWh, LKR 73": a saving for a chat's header."""
-    w = worth(kwh, r)
-    return kwh_words(kwh) + (f", {lkr_words(w.lkr)}" if w.lkr is not None else "")
-
-
 def saving_parts(kwh: float | None, r: config.Rates) -> tuple[str, str]:
     """A fix's saving as its big number ("−0.40 kg", or kWh without a carbon factor) and
     the rest ("−0.95 kWh · LKR 49"); ("", "") when it is not known."""

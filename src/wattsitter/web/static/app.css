@@ -20,28 +20,42 @@ main { width: 100%; max-width: 720px; margin: 0 auto; padding: 16px;
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   white-space: nowrap; }
 
-/* The top icons: Logs, Settings and the bell on a phone; only the bell on a desktop, where
-   the sidebar has the rest. Titles leave room for them (--top-icons). */
+/* The bell, top right; Logs and Settings are in the bottom bar or the sidebar. Titles leave
+   room for it (--top-icons). A page with its own top row puts the bell there (.row-ic) and,
+   on a phone, hides its title (.phone-sr): the bottom bar names the page. */
 .side .nav-end { margin-top: auto; }  /* Settings sits at the foot of the sidebar */
 .top-ic { position: absolute; top: max(14px, env(safe-area-inset-top)); z-index: 4;
   width: var(--touch); height: var(--touch); border-radius: 50%; display: flex;
   align-items: center; justify-content: center; color: var(--ink); }
 .top-ic[aria-current="page"] { background: var(--green-tint); color: var(--green); }
-.bell { right: 12px; }
-.gear { right: calc(16px + var(--touch)); }
-.logs { right: calc(20px + 2 * var(--touch)); }
+.top-ic.bell { right: 12px; }
+.row-ic { position: relative; flex: none; margin-left: auto; width: var(--touch); height: var(--touch);
+  border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.row-ic[aria-current="page"] { background: var(--green-tint); color: var(--green); }
 .bell .count { position: absolute; top: 2px; right: 0; min-width: 20px; height: 20px;
   padding: 0 4px; border-radius: 10px; background: var(--forest); color: var(--lime);
   font-size: 13px; line-height: 16px; text-align: center; border: 2px solid var(--ground); }
-:root { --top-icons: 156px; }
-@media (min-width: 768px) {
-  :root { --top-icons: 52px; }
-  .bell { top: 18px; right: 24px; }
-  .gear, .logs { display: none; }
+:root { --top-icons: 52px; }
+@media (min-width: 768px) { .top-ic.bell { top: 18px; right: 24px; } }
+@media (max-width: 767px) {
+  .phone-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    white-space: nowrap; }
 }
+/* Insights' own tabs: Overview, Patterns and the plan, with the bell at the end. Under 400 px
+   the plan tab says just Plan; if the row is still too wide it scrolls, the bell in view. */
+.in-tabs { display: flex; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-3);
+  overflow-x: auto; scrollbar-width: none; }
+.in-tabs .row-ic { position: sticky; right: 0; background: var(--ground); }
+.in-short { display: none; }
+@media (max-width: 399px) {
+  .in-long { display: none; }
+  .in-short { display: inline; }
+}
+.in-tabs > a:not(.row-ic) { min-height: 36px; padding: 0 var(--space-3); display: flex; align-items: center;
+  border-radius: var(--radius-pill); color: var(--ink-muted); font: 600 14px/20px var(--font-sans);
+  text-decoration: none; white-space: nowrap; }
+.in-tabs > a[aria-current="page"]:not(.row-ic) { background: var(--forest); color: var(--on-forest); }
 body.chat-page .top-ic { display: none; }  /* chats have their own bar and menu there */
-body.tl-page .top-ic { display: flex; }  /* the Timeline is a chat with the page's own icons */
-@media (min-width: 768px) { body.tl-page .gear, body.tl-page .logs { display: none; } }  /* the sidebar has them */
 main > h1:first-child { padding-right: var(--top-icons); }
 @media (min-width: 768px) { main { padding: 24px 32px 48px; } }
 
@@ -139,19 +153,13 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 #mic.listening .stop { display: inline; fill: currentColor; stroke: none; }
 .listening-note { margin: 0 auto 6px; max-width: 720px; color: var(--danger); font-size: 14px; }
 
-/* Home (Minimal, S3b-1): logo on top, banners only when wrong, one summary card, the
-   questions, then the last notes as plain rows */
+/* Insights Overview: banners only when wrong, the summary card, then what is on now. Its
+   title shows on a desktop only (a phone has the tabs). */
 .home { display: flex; flex-direction: column; gap: 14px; }
 .home h1, .home h2 { margin: 0; }
 .home .card { display: flex; margin: 0; border-radius: 20px; }
-.brandline { display: flex; align-items: center; gap: 10px; min-height: var(--touch);
-  padding-right: var(--top-icons); font: 700 24px/30px var(--font-display); letter-spacing: -0.5px;
-  white-space: nowrap; overflow-wrap: normal; }  /* the name never breaks inside the word */
-.brandline img { border-radius: 9px; }
-@media (max-width: 359px) {  /* a 320 px iPhone: 88 px beside the logo and the top icons */
-  .brandline { font-size: 20px; gap: 8px; }
-  .brandline img { width: 28px; height: 28px; border-radius: 8px; }
-}
+.brandline { display: flex; align-items: center; min-height: var(--touch);
+  font: 700 24px/30px var(--font-display); letter-spacing: -0.5px; }
 .grp { margin: 6px 0 0 !important; font: 600 13px/18px var(--font-sans) !important;
   color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .devices .grp, .device-page .grp, .activity .grp, .notify .grp { margin: 4px 0 0 !important; }
@@ -209,7 +217,6 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 /* F10: a note is a tap to open: the whole text, and How it decided for the housemate's own */
 .note > summary { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0;
   }
-.note[open] .clamp1 { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .note .how { display: block; padding: 0 0 10px 32px; color: var(--green); font-weight: 600;
   text-decoration: none; }
 .note .ic { position: relative; display: flex; color: var(--kind, var(--ink-muted)); }
@@ -574,7 +581,6 @@ pre.code .n, pre.code .b { color: var(--code-num); }
 .plan .btn, .change-card .btn { margin: 0; }
 .plan .card.done-row { flex-direction: row; align-items: center; gap: 12px; padding: 12px 16px; }
 .done-row .ic { width: 36px; height: 36px; }
-.talk-all { align-self: stretch; color: var(--green); background: var(--surface); }
 
 /* chats (S5): the agent's line, a chip per tool it used, typing dots, the mic's wave */
 footer.msgbar { flex: none; }  /* never stretched: Home's .say is another thing */
@@ -853,9 +859,6 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   color: var(--ink-muted); pointer-events: none; white-space: nowrap; }
 .pt-val.today { color: var(--green); }
 
-/* H6: Home shows one line of a note; a tap opens it all, Logs has it in full */
-.clamp1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-
 /* F8: on a desktop the chat bar's icons sit over the 720 px talk column, not at the
    window's edges */
 @media (min-width: 768px) {
@@ -863,13 +866,11 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   footer.msgbar form, .listening-note, .recent { max-width: none; }  /* the whole width too */
 }
 
-/* F11: Home tells the story. The goal says how far over or under; What Wattsitter did and
-   Next step sit under it, then Needs you (first when a question is due) and the notes. */
+/* F11: the Overview tells the story. The goal says how far over or under; What Wattsitter
+   did sits under it. */
 .card.story { display: flex; flex-direction: column; gap: 6px; }
 .story .save { color: var(--green); font-weight: 600; }
 .story b.save { font: 700 22px/28px var(--font-display); }
-.story .fix-line { display: flex; align-items: center; gap: 10px; }
-.story .fix-line .ic { display: flex; color: var(--kind, var(--ink-muted)); }
 .story .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .story .actions form { margin: 0; }
 .story .actions .more { margin-left: auto; padding: 0; }
@@ -901,15 +902,6 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .caption.lines { display: flex; flex-direction: column; gap: 1px; }
 .caption.lines .said { color: var(--ink); }
 
-/* F13 centre: on a phone, a Needs you button (Switch back on, Set up) takes its own line,
-   centred under the text */
-@media (max-width: 560px) {
-  .needs-you .rows .row > form, .needs-you .rows .row > .btn { flex-basis: 100%;
-    display: flex; justify-content: center; margin-left: 0; }
-}
-
-/* N1: Logs beside the gear on a phone (the sidebar's foot on a desktop); each place wears its
-   agent as a small badge on its icon */
 .side .nav-foot { margin-top: 0; }
 
 /* UI review, Home. H1: the part of the bar over the goal is warn coloured, and the goal
@@ -931,10 +923,8 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   padding: 1.5px; border-radius: 7px; background: var(--ground); }
 
 /* UI review, Home groups: the today chart gets its own full-width line under the watts and
-   the change, at every width (64 x 18 was too small on a phone); each group's head wears its
-   agent */
+   the change, at every width (64 x 18 was too small on a phone) */
 .summary .power-line .spark { order: 9; flex-basis: 100%; width: 100%; height: 56px; }
-.who-head { display: flex; align-items: center; gap: 8px; }
 
 /* UI review: a toast floats over the page, above the tabs on a phone, and fades after a few
    seconds; the page under it never moves */
@@ -998,9 +988,8 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .access .stays-on { display: flex; align-items: center; gap: 6px; color: var(--ink) !important; }
 .access .stays-on .i { color: var(--green); flex: none; }
 
-/* Plan (P1, P2): the goal bar on top as on Home; the plan's bars show where they start;
+/* Plan (P2): the plan's bars show where they start;
    older plans as a list that opens each one to read. */
-.goal-card { display: flex; flex-direction: column; }
 .bar-row.scale { margin-top: -6px; }
 .bar-row.scale > .caption { flex: 1; width: auto; font-size: 12px; }
 .past .row { color: var(--ink); text-decoration: none; }
@@ -1097,7 +1086,7 @@ header.topbar .who b:only-child { font-size: 17px; color: var(--ink); }  /* A1: 
 .tl-goal .goal-head .of { font-size: 13px; line-height: 18px; }
 .tl-goal .goal-bar { height: 3px; margin-top: 3px; }
 @media (min-width: 768px) {
-  .tl-top { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: var(--space-6); padding: 18px 32px 10px; padding-right: calc(32px + var(--top-icons)); }
+  .tl-top { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: var(--space-6); padding: 18px 32px 10px; }
   .tl-title { padding-right: 0; }
   .tl-goal { justify-self: end; width: min(100%, 380px); }
   .tl-filters { grid-column: 1 / -1; }
@@ -1151,5 +1140,13 @@ header.topbar .who b:only-child { font-size: 17px; color: var(--ink); }  /* A1: 
 .tl-fold .tl-chat { margin-left: -44px; }
 .tl-fix .tl-answer { gap: 0; }
 .tl-fix .btn-quiet { padding: 0 var(--space-3); }
-.more-links { margin: 0 0 var(--space-3); }
-.more-links .chip { min-height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+/* On a phone the filters are the agents' icons; the chosen one shows its name too */
+.tl-filters .row-ic { position: sticky; right: 0; background: var(--ground); }
+@media (max-width: 767px) {
+  .tl-filters .chip { padding: 0 8px; }
+  .tl-filters .chip:not([aria-current]) .lbl { position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* A notice opened from the bell or the phone: its post, lit for a moment */
+.tl-post:target .tl-card { animation: lit 2.4s var(--ease-out); }
+@keyframes lit { from { box-shadow: 0 0 0 3px var(--lime); } to { box-shadow: 0 0 0 3px transparent; } }

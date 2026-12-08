@@ -1,0 +1,11 @@
+# gitleaks: the default rules, plus one known false alarm.
+[extend]
+useDefault = true
+
+# An eval's "key" in evals/recorded.json is the first 16 hex of a sha256 of the prompt it
+# was recorded with (evals.py), so a replay knows when the prompt changed. Not a secret.
+# Only that exact line shape passes; a longer value or any other name is still caught.
+[[allowlists]]
+description = "Eval cache keys"
+regexTarget = "line"
+regexes = ['''^\s*"key": "[0-9a-f]{16}",?$''']

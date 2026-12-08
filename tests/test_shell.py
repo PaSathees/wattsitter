@@ -5,35 +5,39 @@ import pytest
 
 from wattsitter.web.deps import pages
 
-TABS = [("/timeline", "Timeline"), ("/setup", "Devices"), ("/insights", "Insights")]
+TABS = [("/timeline", "Timeline"), ("/insights", "Insights"), ("/setup", "Devices"),
+        ("/activity", "Logs"), ("/settings", "Settings")]  # fmt: skip
 
 
 @pytest.mark.parametrize(
     ("path", "here"),
     [("/timeline", "/timeline"), ("/setup", "/setup"), ("/devices/Plug-1", "/setup"),
-     ("/patterns", "/insights"), ("/plan", "/timeline"), ("/insights", "/insights")],
+     ("/patterns", "/insights"), ("/plan", "/insights"), ("/insights", "/insights"),
+     ("/activity", "/activity"), ("/settings", "/settings")],
 )  # fmt: skip
-def test_three_tabs_on_every_page_with_the_current_one_marked(client, path, here):
+def test_five_tabs_in_order_on_every_page_with_the_current_one_marked(client, path, here):
     c, _, _ = client
     page = " ".join(c.get(path).text.split())
     bar = page[page.index('<nav class="tabbar"') :]
     bar = bar[: bar.index("</nav>")]
-    for href, label in TABS:  # each tab: its pill (the icon) and its word
-        assert f'href="{href}"' in bar and '<span class="pill">' in bar and f"{label}</a>" in bar
-    assert bar.count('class="tab"') == 3 and 'class="fab"' not in bar
+    links = bar.split('<a class="tab" href="')[1:]
+    assert [x.split('"')[0] for x in links] == [href for href, _ in TABS]  # in this order
+    for link, (_, label) in zip(links, TABS, strict=True):  # its pill (the icon), its word
+        assert '<span class="pill">' in link and link.split("</a>")[0].endswith(label)
+    assert 'class="badge"' not in bar and 'class="fab"' not in bar
     side = page[page.index('<nav class="side"') :]
     side = side[: side.index("</nav>")]
-    assert side.count('class="nav"') == 3
-    assert page.count('aria-current="page"') == 2  # one in the tab bar, one in the sidebar
-    assert page.count(f'href="{here}" aria-current="page"') == 2
+    assert side.count('class="nav"') == 3  # Logs and Settings sit at its foot
+    assert 'class="top-ic logs"' not in page and 'class="top-ic gear"' not in page
+    for nav in (bar, side):  # the current place is marked once in each
+        assert nav.count('aria-current="page"') == 1
+        assert nav.count(f'href="{here}" aria-current="page"') == 1
 
 
 def test_the_bell_counts_the_unread_notices(client):
     c, _, _ = client
-    page = " ".join(c.get("/plan").text.split())  # on every page, not only Home
-    bell = (
-        'class="top-ic bell" id="bell" href="/notifications" aria-label="Notifications, 2 unread"'
-    )
+    page = " ".join(c.get("/settings").text.split())  # on every page, not only Insights
+    bell = 'bell" id="bell" href="/notifications" aria-label="Notifications, 2 unread"'
     assert bell in page
     assert '<span class="count num">2</span>' in page  # 1 question + 1 note
     c.get("/notifications")  # opening the list reads nothing (S6b)
@@ -59,7 +63,7 @@ def test_the_notifications_page_lists_what_waits_and_the_notes(client):
 
 
 AGENTS = [("housemate", "Housemate", "#0d3b2e"), ("planner", "Planner", "#c8f169"),
-          ("assistant", "Assistant", "#ffffff"), ("hub", "Hub", "#e3e1d8")]  # fmt: skip
+          ("assistant", "Wattsitter", "#0d3b2e"), ("hub", "Hub", "#e3e1d8")]  # fmt: skip
 
 
 @pytest.mark.parametrize(("name", "label", "ground"), AGENTS)
@@ -75,3 +79,36 @@ def test_the_four_animals_are_drawn_differently():
     macro = pages.env.get_template("_agent.html").module.agent  # type: ignore[attr-defined]
     drawings = {str(macro(n, 22)).split(">", 1)[1] for n, _, _ in AGENTS}
     assert len(drawings) == 4
+
+
+def test_wattsitter_wears_the_apps_logo():
+    """The front agent is the app: it wears the logo's house and gauge, not an animal."""
+    macro = pages.env.get_template("_agent.html").module.agent  # type: ignore[attr-defined]
+    svg = str(macro("assistant", 22))
+    assert 'aria-label="Wattsitter"' in svg and 'd="M12 28L32 12l20 16"' in svg
+
+
+def test_on_the_timeline_the_bell_ends_the_filter_row(client):
+    c, _, _ = client
+    page = " ".join(c.get("/timeline").text.split())
+    row = page[page.index('<nav class="tl-filters') :]
+    row = row[: row.index("</nav>")]
+    assert 'id="bell"' in row and page.count('id="bell"') == 1
+    assert '<h1 class="tl-title phone-sr">Timeline</h1>' in page  # the tab names it on a phone
+    assert '<span class="lbl">Housemate</span>' in row  # a phone shows the chosen one's name
+
+
+PLAN_TAB = '<span class="in-long">This week\'s plan</span><span class="in-short">Plan</span>'
+
+
+@pytest.mark.parametrize(("path", "here"), [("/insights", "Overview"), ("/patterns", "Patterns"),
+                                            ("/plan", PLAN_TAB)])  # fmt: skip
+def test_insights_has_three_tabs_with_the_bell_at_the_end(client, path, here):
+    c, _, _ = client
+    page = " ".join(c.get(path).text.split())
+    row = page[page.index('<nav class="in-tabs"') :]
+    row = row[: row.index("</nav>")]
+    assert [x.split('"')[0] for x in row.split('href="')[1:4]] == ["/insights", "/patterns",
+                                                                    "/plan"]  # fmt: skip
+    assert f'aria-current="page">{here}</a>' in row and row.count("aria-current") == 1
+    assert 'id="bell"' in row and page.count('id="bell"') == 1

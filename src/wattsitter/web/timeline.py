@@ -148,4 +148,4 @@ def item(p: timeline.Post, looks: dict[str, dict[str, str]], plugs: dict[str, st
             "turns": [(role, text, fmt.hm(at, zone)) for role, text, at in p.turns],
             "first": next((text for role, text, _ in p.turns if role == "owner"), ""),
             "plan": p.chat == "review", "plug": plugs.get(p.mac or "", ""),
-            "chat_id": p.chat_id}  # fmt: skip
+            "chat_id": p.chat_id, "notice": p.notice}  # fmt: skip

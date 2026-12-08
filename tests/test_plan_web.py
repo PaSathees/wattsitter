@@ -73,10 +73,9 @@ def test_the_header_names_the_planner_and_when_it_made_the_plan(home):
     c, _, _, _ = home
     p = page(c)
     assert "Planner · Monday 07:00" in p and 'aria-label="Planner"' in p
-    assert 'href="/timeline" aria-current="page"' in p  # the plan opens from the Timeline
+    assert 'href="/plan" aria-current="page"><span class="in-long">' in p  # a tab of Insights
     said = '<details class="planner-said"><summary>'  # P1: the Planner's words, folded away
     assert said in p and "What the Planner said</summary><p>Two changes and one for you.</p>" in p
-    assert "All 3 in Plan <span" in c.get("/insights").text  # F11: Home's Next step
 
 
 def test_each_fix_shows_its_saving_and_the_watts_behind_it(home):
@@ -121,10 +120,11 @@ def test_only_the_buttons_each_fix_allows_all_round_with_icons(home):
     p = page(c)
     assert p.count("<span>Do it</span></button>") == 1
     assert p.count("<span>Done it</span></button>") == 1
-    assert p.count("<span>Not now</span></button>") == 3 and p.count("<span>Talk</span></a>") == 2
-    assert p.count("<span>Talk it over</span></a>") == 1  # the talk-first card's main button
-    assert 'href="/plan/talk/3"' in p and "It would have got in the way on some days." in p
-    assert 'href="/plan/talk/all"' in p and "<span>Talk about the plan</span>" in p
+    assert p.count("<span>Not now</span></button>") == 3
+    assert p.count('aria-label="Talk it over" title="Talk it over">') == 2  # icon buttons
+    assert p.count("<span>Talk it over</span></button>") == 1  # the talk-first card's main button
+    assert 'action="/ask/talk"' in p and "It would have got in the way on some days." in p
+    assert "Talk about the plan" not in p  # a talk on one change, in the Timeline chat
 
 
 def test_the_month_card_adds_up_in_kwh_lkr_and_kg(home):
@@ -139,16 +139,6 @@ def test_the_month_card_adds_up_in_kwh_lkr_and_kg(home):
     assert 'aria-hidden="true"><span></span><span class="caption">50<' in p  # bars start at 50
     assert "goal 60" in p
     assert "heading to 63.6, 63.0 with all 3, goal 60. The scale starts at 50." in p
-
-
-def test_the_top_is_homes_goal_bar_in_numbers(home):
-    """P1: the same bar as Home, with its numbers on it; no sentence and no "by" date."""
-    c, db, _, _ = home
-    heading(db)
-    p = page(c)
-    assert '<section class="card summary goal-card">' in p and 'class="goal-bar"' in p
-    assert "29.7 of 60.0 kg used, heading to 63.6" in p and ">Off track<" in p
-    assert "is heading to" not in p and "When the plan was made" not in p
 
 
 def test_no_fix_leaves_the_table_without_bars(home):
@@ -282,7 +272,6 @@ def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
     assert plug.timers[2]["Time"] == "06:00"
     assert c.post(url, data={"tok": tok}).status_code == 409
     assert c.post(url, data={"tok": "forged"}).status_code == 403
-    assert "All 3 in Plan <span" in c.get("/insights").text
 
 
 def test_done_and_not_now_close_an_item_and_a_second_tap_changes_nothing(home):
@@ -292,7 +281,8 @@ def test_done_and_not_now_close_an_item_and_a_second_tap_changes_nothing(home):
     assert "Not now: it will not come back for 14 days. Paused lists it." in said
     assert "Nothing changed: this item is not now already." in tap(c, 3, "do").text
     assert [i.status for i in store.plan_items(db, plan_id=1)] == ["open", "done", "not_now"]
-    assert page(c).count("</button>") == 3  # Do it and Not now on the open one; Allow again
+    p = page(c)  # Do it and Not now on the open one; Allow again; and a Talk on the open one
+    assert p.count("</button>") == 4 and p.count('action="/ask/talk"') == 1
 
 
 @pytest.mark.parametrize(
@@ -408,3 +398,18 @@ def test_a_plan_tap_on_the_timeline_comes_back_to_it(home):
                headers={"HX-Current-URL": "http://testserver/timeline"},
                follow_redirects=False)  # fmt: skip
     assert r.status_code == 303 and r.headers["location"].startswith("/timeline?said=")
+
+
+def test_talk_on_a_change_opens_the_timeline_chat_with_it(home):
+    c, db, _, _ = home
+    p = page(c)
+    assert "/plan/talk/" not in p and "goal-card" not in p  # the goal is on the Overview
+    assert 'action="/ask/talk"' in p and 'name="text" value="Talk over the Desk 2 change."' in p
+    said = {"text": "Talk over the Desk 2 change.", "tok": notify.token(KEY, "ask")}
+    r = c.post("/ask/talk", data=said, follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (303, "/timeline#chat")
+    timeline = c.get("/timeline").text
+    assert "Talk over the Desk 2 change." in timeline and 'sse-connect="/ask/reply' in timeline
+    c.post("/ask/talk", data={"text": "Again", "tok": notify.token(KEY, "ask")})
+    owner = [t.text for t in store.chat_log(db, chat_id=1) if t.role == "owner"]
+    assert owner == ["Talk over the Desk 2 change."]  # one at a time: a reply is due

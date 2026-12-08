@@ -25,7 +25,7 @@
 {% macro amount(v) %}{% if unit.key == "lkr" %}LKR <b class="num">{{ v }}</b>{% else %}<b class="num">{{ v }}</b> {{ unit.word }}{% endif %}{% endmacro %}
 
 <section class="patterns" id="patterns" aria-labelledby="patterns-h" hx-boost="true" hx-target="main" hx-select="main" hx-swap="outerHTML show:none" hx-push-url="true">
-<div class="patterns-head"><h1 id="patterns-h">Patterns</h1>
+<div class="patterns-head"><h1 id="patterns-h" class="phone-sr">Patterns</h1>
   {%- if units | length > 1 %}
   <nav class="pt-seg pt-units" aria-label="Show energy in">{% for x, link in units %}<a href="{{ link }}"{% if x.key == unit.key %} aria-current="true"{% endif %}>{{ icon(x.icon) }}{{ x.word }}</a>{% endfor %}</nav>
   {%- endif %}

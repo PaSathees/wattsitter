@@ -3,5 +3,5 @@
 {% if draft.by == "setup" %}
 {% with name = draft.device, plug = draft.plug, save_url = base ~ "/act", d = draft.draft %}{% with draft = d %}{% include "_draft.html" %}{% endwith %}{% endwith %}
 {% elif draft.by == "review" %}
-{% with d = draft.draft %}{% with draft = d, draft_big = "", draft_small = "" %}{% include "_plan_draft.html" %}{% endwith %}{% endwith %}
+{% with d = draft.draft %}{% with draft = d %}{% include "_plan_draft.html" %}{% endwith %}{% endwith %}
 {% else %}{% include "_ask_draft.html" %}{% endif %}

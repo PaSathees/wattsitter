@@ -10,15 +10,17 @@
   if (!main || !chat || !box) return;
 
   // Scrolling: open at the newest message, and follow new words as they arrive,
-  // unless the owner has scrolled up to read something older.
-  let follow = true;
+  // unless the owner has scrolled up to read something older. A link to one post
+  // (#n-12, from the bell or a phone push) opens at that post instead.
+  const shown = /^#n-\d+$/.test(location.hash) && document.querySelector(location.hash);
+  let follow = !shown;
   const toEnd = () => { main.scrollTop = main.scrollHeight; };
   main.addEventListener("scroll", () => {
     follow = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
   }, { passive: true });
   new MutationObserver(() => { if (follow) toEnd(); })
     .observe(chat, { childList: true, subtree: true, characterData: true });
-  toEnd();
+  if (shown) shown.scrollIntoView({ block: "center" }); else toEnd();
   form.addEventListener("submit", () => { follow = true; });
   // Empty the box once the message is sent (here, not in an hx-on attribute: those need
   // eval, which the content policy forbids).

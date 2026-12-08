@@ -20,7 +20,7 @@ uv run basedpyright
 uv run pytest
 ```
 
-   Plus a search for secrets in the files you changed. Nothing in `.env`, `config.toml` or `data/` is ever committed.
+   Plus a search for secrets: `gitleaks git .` (the history) and `gitleaks dir .` run in a clean copy (the files). `.gitleaks.toml` lets through only the eval cache keys. Nothing in `.env`, `config.toml` or `data/` is ever committed.
 
 9. **A pull request,** squash-merged after review and green CI.
 

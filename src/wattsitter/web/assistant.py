@@ -125,6 +125,21 @@ def say(request: Request, text: Field, tok: Tok, key: Secret, now: Now,
                      now=now)  # fmt: skip
 
 
+@router.post("/ask/talk")
+def talk(text: Field, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
+    """Talk on a plan change, from a page outside the Timeline: the owner's words go into the
+    open chat, and the Timeline opens at the chat, where the reply streams. Nothing is
+    written while a reply is due."""
+    require(key, tok, "ask")
+    text = chat.said(text)
+    db, site = data
+    chat_id, _ = open_chat(db, site, now)
+    with chat.RUNS_LOCK:  # one step with /ask/say, so a message never loses its reply
+        if store.chat_log(db, chat_id=chat_id)[-1].role == "agent":
+            store.add_turn(db, chat_id=chat_id, site_id=site, role="owner", text=text, now=now)
+    return RedirectResponse(TIMELINE, status_code=303)
+
+
 @router.get("/ask/reply")
 def reply(tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
           data: Db) -> StreamingResponse:  # fmt: skip

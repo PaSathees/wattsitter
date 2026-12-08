@@ -281,8 +281,8 @@ def test_each_habit_shows_its_time_source_count_and_a_forget_button(live):
     page = page_of(c)
     assert "Charging, up to 45 W" in page and "19:00–22:00</span> Mo We" in page
     assert "18:00–23:30</span> daily" in page and "01:00–06:00</span> weekdays" in page
-    assert ">Your tap<" in page and ">Assistant chat<" in page and ">You taught it<" in page
-    assert page.count('aria-label="Assistant"') == 2  # the parrot on chat and teach chat
+    assert ">Your tap<" in page and ">Wattsitter chat<" in page and ">You taught it<" in page
+    assert page.count('aria-label="Wattsitter"') == 2  # the parrot on chat and teach chat
     assert '>12×</span><span class="sr">seen 12 times<' in page and ">seen 0 times<" in page
     assert f'action="/devices/Plug-1/habits/{tap}/forget"' in page
     assert 'href="/setup/Plug-1"' in page and "Teach it something new" in page
@@ -397,7 +397,7 @@ def test_the_setup_chat_is_teach_it_something_new_and_goes_back_to_the_device(li
     c, _, _, _ = live
     page = page_of(c, "/setup/Plug-1")
     assert "Teach it something new" in page and 'href="/devices/Plug-1"' in page
-    assert 'aria-label="Assistant"' in page and "About the Desk 2." in page
+    assert 'aria-label="Wattsitter"' in page and "About the Desk 2." in page
 
 
 def test_saving_the_card_from_the_page_changes_it(live):

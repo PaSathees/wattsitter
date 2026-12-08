@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block body_class %}wide-page full-page{% endblock %}
+{% block bell %}{% endblock %}{# at the end of Insights' tabs #}
 {% block main %}
 <div class="home patterns-page">
+{% include "_insights_tabs.html" %}
 {% include "_patterns.html" %}
 </div>
 {% endblock %}

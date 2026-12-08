@@ -113,22 +113,6 @@ def open_chat(db: sqlite3.Connection, *, site_id: int, mac: str, kind: str, now:
     return cur.lastrowid or 0
 
 
-def open_review(db: sqlite3.Connection, *, site_id: int, plan_id: int, item_id: int | None,
-                now: datetime) -> int:  # fmt: skip
-    """The open review chat for one plan item, or for the whole plan (item_id None), or a
-    new one. Returns its id."""
-    with db:
-        row = db.execute("SELECT id FROM chats WHERE kind = 'review' AND status = 'open'"
-                         " AND plan_id = ? AND item_id IS ? ORDER BY id DESC LIMIT 1",
-                         (plan_id, item_id)).fetchone()  # fmt: skip
-        if row:
-            return row[0]
-        cur = db.execute("INSERT INTO chats (site_id, kind, created, plan_id, item_id)"
-                         " VALUES (?, 'review', ?, ?, ?)",
-                         (site_id, _utc(now), plan_id, item_id))  # fmt: skip
-    return cur.lastrowid or 0
-
-
 def open_assistant(db: sqlite3.Connection, *, site_id: int, now: datetime) -> int:
     """The site's open Assistant chat, or a new one. Returns its id. The look and the new
     chat are one step, so two pages opened at once share one chat."""

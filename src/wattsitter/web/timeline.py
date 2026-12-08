@@ -19,8 +19,9 @@ from fastapi.responses import HTMLResponse
 
 from wattsitter import config, notify, store, timeline
 from wattsitter.config import Config
+from wattsitter.owner import Question
 from wattsitter.web import assistant as ask
-from wattsitter.web import chat, fmt, home, login, plan
+from wattsitter.web import chat, fmt, login, plan
 from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, from_here, known, mac_of, pages, toast
 from wattsitter.web.patterns import day_name, day_text
 
@@ -35,6 +36,8 @@ ANIMAL = {"housemate": "housemate", "planner": "planner", "assistant": "assistan
 SAYS = {"ask": "asks", "alert": "alert", "plan": "this week's plan", "decided": "plan"}
 OPENS = {"plan": "Open the plan", "decided": "Open the plan"}
 ICON = {"Open the plan": "plan", "Open the log": "log"}
+DOES_ICON = {"switch_off_now": "power", "save_habit": "check", "remind_later": "clock",
+             "nothing": "x"}  # fmt: skip
 
 
 @router.get("/timeline", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
@@ -54,7 +57,7 @@ def page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, who: str =
     looks = fmt.looks(cfg, db, site)
     found = [p for p in timeline.posts(db, site_id=site, now=now, since=now - timedelta(days=days))
              if shows(p, who) and p.chat_id != chat_id]  # fmt: skip
-    more = {p: asked(db, p.question, looks, key, zone) for p in found if p.question}
+    more = {p: asked(db, p.question, key) for p in found if p.question}
     if newest := next((p for p in reversed(found) if p.kind == "plan"), None):
         more[newest] = {"fixes": open_fixes(db, cfg, site, looks, key)}
     macs = store.plug_macs(db, site_id=site)
@@ -84,15 +87,26 @@ def shows(p: timeline.Post, who: str) -> bool:
                                                              or p.kind == "decided"))  # fmt: skip
 
 
-def asked(db: Connection, qid: int, looks: dict[str, dict[str, str]], key: str,
-          zone: ZoneInfo) -> dict[str, Any]:  # fmt: skip
+def asked(db: Connection, qid: int, key: str) -> dict[str, Any]:
     """A question as the page answers it: its choices and Why? while it is open, else what
     the owner picked."""
     q = store.get_question(db, question_id=qid)
     if q and q.status == "open":
-        return {"choices": home.question(q, looks, key, zone)["choices"], "why": f"/ask/why/{qid}"}
-    picked = q.decision.choices[q.answer - 1].label if q and q.answer else ""
-    return {"picked": f"You picked {picked}." if picked else ""}
+        return {"choices": choices(q, key), "why": f"/ask/why/{qid}"}
+    return {"picked": picked(q) if q else ""}
+
+
+def choices(q: Question, key: str) -> list[dict[str, Any]]:
+    """A question's buttons, one per choice, each a signed answer link. Switching off now is
+    the main one. The Timeline and Notifications both answer with these."""
+    return [{"label": c.label, "url": notify.answer_url("", key, q.id, n),
+             "icon": DOES_ICON.get(c.does, "check"), "primary": c.does == "switch_off_now"}
+            for n, c in enumerate(q.decision.choices, 1)]  # fmt: skip
+
+
+def picked(q: Question) -> str:
+    """What the owner picked, in words; "" before an answer."""
+    return f"You picked {q.decision.choices[q.answer - 1].label}." if q.answer else ""
 
 
 def open_fixes(db: Connection, cfg: Config, site: int, looks: dict[str, dict[str, str]],

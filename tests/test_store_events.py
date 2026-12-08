@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from tests.test_app import old_plan_chat
 from wattsitter import store
 from wattsitter.signals import Event
 
@@ -125,8 +126,7 @@ def test_an_app_db_from_phase_5b5_keeps_its_chats_and_takes_review_chats(tmp_pat
     assert [(r, t) for _, r, t in store.turns(db, chat_id=chat)] == [("agent", "Hello")]
     assert store.chat(db, chat_id=chat).plug_mac == "AA"  # pyright: ignore[reportOptionalMemberAccess]
     store.add_plan(db, site_id=1, week="2026-11-23", summary="s", items=[], now=NOW)
-    review = store.open_review(db, site_id=1, plan_id=1, item_id=None, now=NOW)
-    assert store.open_review(db, site_id=1, plan_id=1, item_id=None, now=NOW) == review
+    review = old_plan_chat(db)
     found = store.chat(db, chat_id=review)
     assert found is not None and (found.plug_mac, found.plan_id, found.item_id) == ("", 1, None)
     assert db.execute("PRAGMA foreign_key_check").fetchall() == []

@@ -31,7 +31,7 @@ from wattsitter.web.deps import (
     Secret,
     Shell,
     Tok,
-    came_from,
+    back_here,
     pages,
     require,
     toast,
@@ -360,7 +360,6 @@ def _what(detail: dict[str, str]) -> str:
 
 
 def _back(request: Request, said: str, key: str) -> RedirectResponse:
-    """Back to the page with a toast: Home or the Timeline when the tap came from there,
+    """Back to the page with a toast: the Timeline or Insights when the tap came from there,
     else Plan. A background tap redraws that page in place."""
-    page = here if (here := came_from(request)) in ("/insights", "/timeline") else "/plan"
-    return RedirectResponse(toast_url(page, said, key), status_code=303)
+    return RedirectResponse(toast_url(back_here(request) or "/plan", said, key), status_code=303)

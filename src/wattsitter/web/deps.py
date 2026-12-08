@@ -91,6 +91,13 @@ def came_from(request: Request) -> str:
     return urlparse(request.headers.get("HX-Current-URL", "")).path
 
 
+def back_here(request: Request) -> str:
+    """The Timeline or Insights, when a background tap came from there: it goes back there
+    with a toast. "" from anywhere else."""
+    page = came_from(request)
+    return page if page in ("/insights", "/timeline") else ""
+
+
 def settings() -> Config:
     """config.toml, from WATTSITTER_CONFIG (default: the working folder's)."""
     return config.load(os.environ.get("WATTSITTER_CONFIG", "config.toml"))

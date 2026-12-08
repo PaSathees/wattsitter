@@ -3,7 +3,7 @@ Timeline, and /ask goes there. One running chat for the home; /ask/new starts a 
 The talk streams as in the other chats (web/chat.py). A draft is done only by the owner's
 tap: a habit is saved, a timer change and a switch off go through the Actuator, a change
 can go on the plan, and a helper's draft (a setup card, a plan talk change) does what its
-own chat did.
+own chat did. Old /ask and /plan/talk links open this chat.
 
 The chat can be about one device (S5): /ask?plug=X from its page, or Why? on a Home
 question, which also shows the Housemate's own reason, written by code.
@@ -19,11 +19,10 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
 from wattsitter import actuator, config, house, notify, store, words
-from wattsitter.agents import assistant, setup
+from wattsitter.agents import assistant, review, setup
 from wattsitter.config import Config
 from wattsitter.llm import StepSend
 from wattsitter.web import chat
-from wattsitter.web import review as plan_talk
 from wattsitter.web.deps import (
     ONE_TAP,
     Cfg,
@@ -38,6 +37,7 @@ from wattsitter.web.deps import (
     from_here,
     pages,
     require,
+    toast_url,
 )
 from wattsitter.web.login import Owner
 
@@ -50,6 +50,13 @@ def ask_page(plug: str | None = None) -> RedirectResponse:
     """Old links (T3): the chat is at the foot of the Timeline; ?plug=X keeps its device."""
     return RedirectResponse("/timeline" + (f"?plug={plug}" if plug is not None else ""),
                             status_code=303)  # fmt: skip
+
+
+@router.get("/plan/talk/{scope}")
+def plan_talk() -> RedirectResponse:
+    """An old plan talk link (an item or "all"), saved on a phone or in Logs: plan talk is
+    in this chat now (T3)."""
+    return RedirectResponse(TIMELINE, status_code=303)
 
 
 @router.get("/ask/new", dependencies=[Shell])
@@ -71,7 +78,7 @@ def new(request: Request, now: Now, data: Db) -> RedirectResponse:
 @router.get("/ask/chats/{chat_id}", response_model=None, dependencies=[Shell])
 def past(request: Request, chat_id: int, key: Secret, now: Now, data: Db
          ) -> HTMLResponse | RedirectResponse:  # fmt: skip
-    """A past chat, to read back, with Continue this chat. The open one is the Ask tab."""
+    """A past chat, to read back, with Continue this chat. The open one is on the Timeline."""
     db, site = data
     if chat_id == store.open_assistant(db, site_id=site, now=now):
         return RedirectResponse(TIMELINE, status_code=303)
@@ -128,15 +135,19 @@ def say(request: Request, text: Field, tok: Tok, key: Secret, now: Now,
 @router.post("/ask/talk")
 def talk(text: Field, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
     """Talk on a plan change, from a page outside the Timeline: the owner's words go into the
-    open chat, and the Timeline opens at the chat, where the reply streams. Nothing is
-    written while a reply is due."""
+    open chat, and the Timeline opens at the chat, where the reply streams. While a reply
+    is due nothing is written, and a toast says to wait."""
     require(key, tok, "ask")
     text = chat.said(text)
     db, site = data
     chat_id, _ = open_chat(db, site, now)
     with chat.RUNS_LOCK:  # one step with /ask/say, so a message never loses its reply
-        if store.chat_log(db, chat_id=chat_id)[-1].role == "agent":
+        due = store.chat_log(db, chat_id=chat_id)[-1].role == "owner"
+        if not due:
             store.add_turn(db, chat_id=chat_id, site_id=site, role="owner", text=text, now=now)
+    if due:
+        wait = toast_url("/timeline", "Wait for the reply first, then talk it over.", key)
+        return RedirectResponse(wait + "#chat", status_code=303)
     return RedirectResponse(TIMELINE, status_code=303)
 
 
@@ -167,13 +178,36 @@ def act(tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db, connect: Connect) -
                                    chat_id=chat_id, now=now) if mac else (
                 "Not saved: that device is not seen any more.")  # fmt: skip
         elif isinstance(d, assistant.Handed):
-            text = plan_talk.do(db, cfg, site, chat_id, d.draft, now, connect)
+            text = _plan_do(db, cfg, site, chat_id, d.draft, now, connect)
         else:
             text = _do(db, cfg, site, chat_id, d, now, connect)
         store.set_draft(db, chat_id=chat_id, draft=None)
         store.clear_reads(db, chat_id=chat_id)  # the house may have changed: read it again
         store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=text, now=now)
     return HTMLResponse(f'<section class="card"><p>{escape(text)}</p></section>')
+
+
+def _plan_do(db: Connection, cfg: Config, site: int, chat_id: int, d: review.Draft, now: datetime,
+       connect: Any) -> str:  # noqa: ANN401 (the plug connector)  # fmt: skip
+    """The owner's tap on a plan talk draft: do the change, do it anyway, or keep the item
+    as it is. Says what happened."""
+    item = store.plan_item(db, site_id=site, item_id=d.item)
+    if item is None or item.status != "open":
+        return "Nothing changed: that item is closed already."
+    if d.action == "keep":
+        store.decide_item(db, item_id=d.item, status="not_now", now=now, reason=d.reason)
+        return "Kept as it is. Your reason goes into next week's plan."
+    if d.plug not in cfg.plugs or d.change is None:
+        return "Not sent: that plug is not in config.toml any more."
+    why = f"plan:{d.item} review:{chat_id}"  # plan: so an undo reopens the item
+    text = actuator.apply(db, cfg, site_id=site, plug=d.plug, change=d.change, why=why,
+                          now=now, connect=connect)  # fmt: skip
+    if text.startswith("Done"):
+        store.decide_item(db, item_id=d.item, status="done", now=now)
+        store.set_item_result(db, item_id=d.item, change=d.change.to_json(), wh=d.wh,
+                              becomes=d.after or item.becomes,
+                              draws=d.draws)  # what was done, not what was planned  # fmt: skip
+    return text
 
 
 @router.post("/ask/drop", response_class=HTMLResponse)

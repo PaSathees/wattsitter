@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from wattsitter import jobs, notify, prefs, store
 from wattsitter.store import Notice
-from wattsitter.web import fmt, home, login
+from wattsitter.web import fmt, login
 from wattsitter.web import timeline as tl
 from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, Tok, pages, require
 
@@ -57,9 +57,9 @@ def row(db: Connection, n: Notice, devices: dict[str, dict[str, str]], key: str,
     if n.kind == "ask":
         q = store.get_question(db, question_id=int(n.ref.partition(":")[2]))
         if q and q.status == "open":
-            item["choices"] = home.question(q, devices, key, zone)["choices"]
+            item["choices"] = tl.choices(q, key)
         elif q and q.answer:
-            item["picked"] = f"You picked {q.decision.choices[q.answer - 1].label}."
+            item["picked"] = tl.picked(q)
         elif q and q.status == "expired" and n.phone != "sent":  # NO4: closed before it went
             item["via"] = ("closed", "")
             item["picked"] = closed(db, n)

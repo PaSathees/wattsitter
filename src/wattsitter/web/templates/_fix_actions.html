@@ -1,0 +1,11 @@
+{#- A plan change's buttons, on the Plan and on the Timeline's plan post: the main one (Do
+    it or Done it; Talk it over for a change to talk over first), Not now, and Talk as an
+    icon. Talk puts "Talk over the X change." into the Timeline chat: in place on the
+    Timeline (here), else through /ask/talk, which opens it. tok: the chat's "ask" token. -#}
+{% macro talk(f, tok, here, label) %}<form {% if here %}hx-post="/ask/say" hx-target="#chat" hx-swap="beforeend"{% else %}method="post" action="/ask/talk"{% endif %}><input type="hidden" name="tok" value="{{ tok }}"><input type="hidden" name="text" value="Talk over the {{ f.name }} change."><button class="btn {{ 'btn-primary' if label else 'btn-quiet' }}"{% if not label %} aria-label="Talk it over" title="Talk it over"{% endif %}>{{ icon("ask") }}{% if label %}<span>{{ label }}</span>{% endif %}</button></form>{% endmacro %}
+{% macro fix_actions(f, tok, here=false) %}
+{% if f.talk %}{{ talk(f, tok, here, "Talk it over") }}
+{% elif f.primary %}<form method="post" action="{{ f.primary.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.primary.tok }}"><button class="btn btn-primary">{{ icon("check") }}<span>{{ f.primary.label }}</span></button></form>{% endif %}
+<form method="post" action="{{ f.not_now.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.not_now.tok }}"><button class="btn btn-quiet">{{ icon("x", "i i-sm") }}<span>Not now</span></button></form>
+{% if not f.talk %}{{ talk(f, tok, here, "") }}{% endif %}
+{% endmacro %}

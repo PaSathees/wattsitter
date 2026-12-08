@@ -23,7 +23,7 @@ def test_settings_is_the_last_tab_and_marked_on_its_own_page(client):
     assert '<a class="tab" href="/settings" aria-current="page">' in page
 
 
-@pytest.mark.parametrize("path", ["/settings", "/notifications", "/devices/Plug-1"])
+@pytest.mark.parametrize("path", ["/notifications", "/devices/Plug-1"])
 def test_back_links_go_where_you_came_from(client, path):
     c, _, _ = client
     page = flat(c.get(path).text)

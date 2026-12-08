@@ -1,4 +1,4 @@
-"""The web app: Home (web/home.py), the taps from the phone, and the setup chat (web/chat.py).
+"""The web app: the pages (web/), the taps from the phone, and the chats (web/chat.py).
 
 Pages need the owner's login (web/login.py): Tailscale or a password. The phone's buttons
 need none: each carries a token signed with the secret, so a guessed address does nothing,
@@ -28,7 +28,6 @@ from wattsitter.web import (
     notifications,
     patterns,
     plan,
-    review,
     timeline,
 )
 from wattsitter.web import settings as settings_page
@@ -39,7 +38,7 @@ from wattsitter.web.deps import (  # noqa: F401 (re-exported: tests override the
     Now,
     Say,
     Secret,
-    came_from,
+    back_here,
     clock,
     connect,
     database,
@@ -67,7 +66,6 @@ app.include_router(groups.router)
 app.include_router(settings_page.router)
 app.include_router(chat.router)
 app.include_router(assistant.router)
-app.include_router(review.router)  # before plan: /plan/talk/... must not match /plan/{id}/...
 app.include_router(plan.router)
 app.include_router(timeline.router)
 
@@ -153,8 +151,8 @@ def _done(request: Request, key: str, text: str, say: Publish | None,
           ) -> Tapped:  # fmt: skip
     """What the tap did: as a page and as a quiet message (the phone), with a button to
     switch back on anything it switched off. hub: the phone's address for the hub. A tap on
-    Home or the Timeline (in the background) goes back there with a toast: Home's Actions
-    has the Switch back on."""
+    the Timeline or Insights (in the background) goes back there with a toast: the
+    Overview's Actions has the Switch back on."""
     undo = undo or []
     if say:
         buttons = tuple(
@@ -164,7 +162,7 @@ def _done(request: Request, key: str, text: str, say: Publish | None,
             say(Message("Done", text, buttons[: notify.MAX_BUTTONS], quiet=True))
         except NotSent:
             pass  # the answer is saved; only the echo is lost
-    if (page := came_from(request)) in ("/insights", "/timeline"):
+    if page := back_here(request):
         return RedirectResponse(toast_url(page, text, key), status_code=303)
     return pages.TemplateResponse(request, "done.html", {
         "title": "Done", "page": "timeline", "lines": text.splitlines(), "back": "/timeline",

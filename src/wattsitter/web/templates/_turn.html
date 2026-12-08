@@ -1,19 +1,22 @@
 {%- from "_agent.html" import agent -%}
-{#- One message, in every chat (S5). An agent's answer: its line (animal, name, "checked N
+{%- from "_message.html" import message -%}
+{#- One message, in every chat (S5). An agent's answer: its line (picture, name, "checked N
     things"), a chip per tool it used, then the bubble. Chips link to the run on Activity
     when it has calls (secs set). A Why? answer (run event:N) is the Housemate's; in Ask,
     an answer that used the Planner's tools shows "Planner joined" first. What I used: the
-    facts the agent read first (C2), folded. -#}
+    facts the agent read first (C2), folded. The owner's words wear a person. -#}
 {% if t.role == "agent" %}
 {%- set who = "housemate" if t.run_id.startswith("event:") else turn_animal -%}
 {%- set run = "/activity/runs/" ~ t.run_id if t.secs is not none else "" -%}
 {%- set n = t.steps | length -%}
-{% if joins and t.planner %}<div class="by">{{ agent("planner", 22) }}<b>Planner</b><span>joined to check this week's plan</span></div>{% endif %}
-<div class="by">{{ agent(who, 22) }}<b>{{ who | who }}</b>{% if n %}<span class="did">checked {{ n }} thing{{ "s" if n != 1 }}</span>{% endif %}</div>
+{% if joins and t.planner %}<p class="joined caption">{{ agent("planner", 20, false) }}<b>Planner</b> joined to check this week's plan</p>{% endif %}
+{% set did %}{% if n %}<span class="did">checked {{ n }} thing{{ "s" if n != 1 }}</span>{% endif %}{% endset %}
+{% call message(who, note=did) %}
 {% if n or run %}<div class="chips">
   {%- for c in t.chips %}{% if run %}<a class="chip" href="{{ run }}">{{ icon("check") }}{{ c }}</a>{% else %}<span class="chip">{{ icon("check") }}{{ c }}</span>{% endif %}{% endfor -%}
   {% if run %}<a class="chip run" href="{{ run }}">{{ icon("log") }}steps · {{ "%.1f" | format(t.secs) }} s</a>{% endif -%}
 </div>{% endif %}
 {% if t.used %}<details class="what-used"><summary class="caption">What I used</summary><p class="caption">{{ t.used }}</p></details>{% endif %}
-{% endif %}
-{% if t.role == "agent" %}<div class="bubble agent rich" data-say>{{ t.text | rich }}</div>{% else %}<div class="bubble {{ t.role }}">{{ t.text }}</div>{% endif %}
+<div class="bubble agent rich" data-say>{{ t.text | rich }}</div>
+{% endcall %}
+{% else %}{% call message("owner") %}<div class="bubble owner">{{ t.text }}</div>{% endcall %}{% endif %}

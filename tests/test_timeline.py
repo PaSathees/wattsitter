@@ -8,6 +8,7 @@ from datetime import timedelta
 
 import pytest
 
+from tests.test_app import old_plan_chat
 from wattsitter import evals, store, timeline
 from wattsitter.agents import assistant
 
@@ -126,7 +127,7 @@ def test_posts_gather_every_source_oldest_first(t):
                                       ("agent", "Desk 2.")]):  # fmt: skip
         store.add_turn(app, chat_id=chat, site_id=1, role=role, text=text,
                        now=now - (30 - n) * minute)  # fmt: skip
-    quiet = store.open_review(app, site_id=1, plan_id=1, item_id=None, now=now - 10 * minute)
+    quiet = old_plan_chat(app, now=now - 10 * minute)
     store.add_turn(app, chat_id=quiet, site_id=1, role="agent", text="Hi.", now=now)
     got = timeline.posts(app, site_id=1, now=now, since=now - timedelta(days=7))
     assert [(p.kind, p.who) for p in got] == [
@@ -165,7 +166,7 @@ def test_a_chat_shows_as_one_post_for_each_message_of_the_owner(t):
 def test_a_setup_chat_keeps_its_first_question(t):
     """Setup and plan talk open with words the owner answers, so they stay."""
     app, now = t.base.app, evals.SUNDAY
-    chat = store.open_review(app, site_id=1, plan_id=1, item_id=None, now=now - 2 * HOUR)
+    chat = old_plan_chat(app, now=now - 2 * HOUR)
     store.add_turn(app, chat_id=chat, site_id=1, role="agent", text="Three changes. Ask me.",
                    now=now - 2 * HOUR)  # fmt: skip
     store.add_turn(app, chat_id=chat, site_id=1, role="owner", text="Why?", now=now - HOUR)

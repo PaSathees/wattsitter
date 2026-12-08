@@ -1,8 +1,8 @@
-{#- Insights' own tabs: the overview, Patterns and this week's plan, with the bell at the
-    row's end. The bottom bar's Insights tab is current on all three. On a phone under 400 px
-    the plan tab says just Plan, so the three and the bell fit in one row. -#}
+{#- Insights' own tabs: the overview, Patterns and this week's plan, each with its icon, and
+    the bell at the row's end. The bottom bar's Insights tab is current on all three. On a
+    phone it is an icon row, as the Timeline's filters: icons, the current one named. -#}
 {% from "_bell.html" import bell_icon with context %}
-<nav class="in-tabs" aria-label="Insights">
-  {% for href, label, here in [("/insights", "Overview", "insights"), ("/patterns", "Patterns", "patterns"), ("/plan", "Plan", "plan")] %}<a href="{{ href }}"{% if page == here %} aria-current="page"{% endif %}>{% if here == "plan" %}<span class="in-long">This week's plan</span><span class="in-short">Plan</span>{% else %}{{ label }}{% endif %}</a>{% endfor %}
+<nav class="in-tabs icon-row" aria-label="Insights">
+  {% for href, label, name, here in [("/insights", "Overview", "home", "insights"), ("/patterns", "Patterns", "trend", "patterns"), ("/plan", "This week's plan", "plan", "plan")] %}<a href="{{ href }}"{% if page == here %} aria-current="page"{% endif %} title="{{ label }}">{{ icon(name, "i i-sm") }}<span class="lbl">{{ label }}</span></a>{% endfor %}
   {% if bell is not none %}{{ bell_icon("row-ic") }}{% endif %}
 </nav>

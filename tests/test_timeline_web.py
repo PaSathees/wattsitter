@@ -60,6 +60,18 @@ def test_a_chat_is_one_group_with_its_log(client):
     assert "Wattsitter" in group
 
 
+def test_each_chat_message_shows_who_said_it_like_a_post(client):
+    """The owner's words wear a person, Wattsitter's wear its logo, both at post size, so a
+    chat lines up with the posts around it."""
+    c, db, _ = client
+    chat_at(db, [("owner", "Is it on?", 9), ("agent", "Yes.", 9)])
+    got = page(c)
+    group = got[got.index('<section class="tl-chat"') :]
+    you, it = group.split('<div class="turn">')[1:3]
+    assert you.startswith('<span class="tl-you">') and "<b>You</b>" in you
+    assert 'width="32"' in it and 'data-who="assistant"' in it and "<b>Wattsitter</b>" in it
+
+
 def test_each_post_opens_its_log_or_its_page(client):
     c, db, _ = client
     store.add_notice(db, site_id=1, at=NOW - timedelta(hours=1), kind="plan", agent="planner",
@@ -185,7 +197,8 @@ def test_the_pinned_header_holds_a_short_goal_line_and_the_filters(client):
     store.set_setting(db, site_id=1, key="goal_status", value=STATUS.to_json())
     got = page(c)
     top = got[got.index('<header class="tl-top">') : got.index("</header>")]
-    assert '<a class="tl-goal" href="/plan"' in top and 'class="tl-filters chips"' in top
+    assert '<a class="tl-goal" href="/plan"' in top and '<nav class="tl-filters icon-row"' in top
+    assert top.index('class="tl-filters') < top.index('class="tl-goal"')  # the goal below
     assert '<b class="num">5.0</b> of 5.5 kg CO2e, heading to 6.0' in top  # one short line
     assert '<span class="risk off-track">Off track</span>' in top
     assert "bar-marks" not in top  # the numbers are in the line, not under the bar

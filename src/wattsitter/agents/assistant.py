@@ -132,7 +132,6 @@ PLAN_TALK = tool(
 )
 PLAN_AGAIN = tool("plan_again", "Make this week's plan again now, with what the owner said"
                   " Not now to and why. Only when the owner asks.", {})  # fmt: skip
-HANDS = ("setup", "plan_talk", "plan_again")
 READS = ("device", "power", "usual", "house_now", "past_signals", "cost")
 TOOLS = [t for t in LOOK_TOOLS if t["name"] in READS] + [
     MONTH,

@@ -73,7 +73,7 @@ def test_the_header_names_the_planner_and_when_it_made_the_plan(home):
     c, _, _, _ = home
     p = page(c)
     assert "Planner · Monday 07:00" in p and 'aria-label="Planner"' in p
-    assert 'href="/plan" aria-current="page"><span class="in-long">' in p  # a tab of Insights
+    assert 'href="/plan" aria-current="page" title="This week&#39;s plan">' in p  # Insights' tab
     said = '<details class="planner-said"><summary>'  # P1: the Planner's words, folded away
     assert said in p and "What the Planner said</summary><p>Two changes and one for you.</p>" in p
 
@@ -410,6 +410,9 @@ def test_talk_on_a_change_opens_the_timeline_chat_with_it(home):
     assert (r.status_code, r.headers["location"]) == (303, "/timeline#chat")
     timeline = c.get("/timeline").text
     assert "Talk over the Desk 2 change." in timeline and 'sse-connect="/ask/reply' in timeline
-    c.post("/ask/talk", data={"text": "Again", "tok": notify.token(KEY, "ask")})
+    r = c.post("/ask/talk", data={"text": "Again", "tok": said["tok"]}, follow_redirects=False)
     owner = [t.text for t in store.chat_log(db, chat_id=1) if t.role == "owner"]
     assert owner == ["Talk over the Desk 2 change."]  # one at a time: a reply is due
+    wait = r.headers["location"]  # and it says so, not a silent loss
+    assert wait.startswith("/timeline?said=Wait%20for%20the%20reply") and wait.endswith("#chat")
+    assert "Wait for the reply first, then talk it over." in c.get(wait).text

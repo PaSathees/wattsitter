@@ -56,7 +56,7 @@ def test_the_current_place_is_marked_once(client, path, here):
 def test_insights_opens_patterns_and_the_plan(client):
     c, _, _ = client
     page = flat(c.get("/insights").text)
-    tabs = page.split('<nav class="in-tabs" aria-label="Insights">')[1].split("</nav>")[0]
+    tabs = page.split('<nav class="in-tabs icon-row" aria-label="Insights">')[1].split("</nav>")[0]
     assert 'href="/patterns"' in tabs and 'href="/plan"' in tabs
     assert 'class="back"' not in flat(c.get("/patterns").text)
 

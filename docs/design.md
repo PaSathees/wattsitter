@@ -50,7 +50,7 @@ flowchart TB
   S -- "use signal" --> A["Housemate agent<br/>AI + read tools"]
   H[("House model<br/>devices · habits ·<br/>automations · plan")] <--> A
   A -- "ask · note · ignore" --> C{"Checks<br/>code"}
-  C --> O["You<br/>phone · inbox · chat"]
+  C --> O["You<br/>phone · Timeline · chat"]
   O -- "answer" --> H
   O -- "approved action" --> X["Actuator<br/>code, the only writer"] --> P
   X -. "audit" .-> DB[("app.db")]
@@ -165,7 +165,7 @@ Prompt caching (re-using the unchanged start of a prompt at a lower price) cuts 
 - **Phone.** The question arrives through ntfy, a push notification service, with one button per choice (3 at most). A button makes the phone POST to the hub over Tailscale, with a token signed by a secret only the hub knows. Once a question is answered, its token does nothing.
 - **One message for the night.** The night's questions wait for 07:00. A device already off by then (under `on_w`) is dropped: nothing to ask. The rest go as one message, one line per device, with "Switch all off", "All normal" and "Open inbox". Each question is also in the inbox on its own. One missed sleep shortcut is one interruption, not three (FM-07).
 - **Evening summary.** At 21:00 the day's notes go as one message, with no sound.
-- **Inbox.** The same questions on a local web page, with the last day's notes. It is the fallback when the internet is down.
+- **Timeline.** The same questions on a local web page, answered on their posts, with the day's notes. It is the fallback when the internet is down.
 - **Night questions.** Quiet hours are 23:30 to 07:00. At night it asks only if the device draws more than **50 W** (`night_wake_w` in config), or if you turned night questions on for that device. Below that, the signal waits and becomes a morning question. Size decides, not time: waking you for 5 W is worse than the waste; a heater left on is not.
 - **Rate limit.** At most 5 questions a day, and never the same question about the same device twice in a day.
 - **Every answer is kept.** A tap like "That's normal on Mondays" becomes a habit row. Code builds it from the question, so no AI is needed, and shows the scope back: "Saved: Desk 2 is normal on Mondays, 01:00 to 07:00". Too wide hides waste; too narrow keeps asking. A free-text answer is turned into a habit by the agent and shown back for you to confirm.
@@ -204,10 +204,12 @@ On failure the agent gets one retry with the reason, then the draft is dropped a
 
 Roles: [ADR-010](adr/010-four-agents-four-jobs.md). The Planner's plan reaches you once a week, as a weekly review in the chat, with Do it and Not now on each item.
 
+Since [ADR-014](adr/014-timeline-and-front-agent.md) there is one chat, at the foot of the Timeline. The Assistant is its front agent, shown as Wattsitter: it hands setup and plan talk to their helpers (the setup and review agents) under the same run, and their cards show in that chat. The Ask tab, the plan talk page and the inbox are gone; their old links open the Timeline. The notes below say how each agent works on its own.
+
 - **Chat (the Assistant, 5d, assistant-v1)** is a separate agent on the shared base, started by your message on the Ask tab, on the small model. It reads with `device`, `power`, `usual`, `house_now`, `past_signals` and `cost`, plus code's `month` (the goal and this week's plan) and `try_change`. It ends a request with `propose`, checked by code before you see it:
   - habit: something normal, e.g. "keep the TV on until 1 on Fridays" becomes "LG TV: Friday, 19:00 to 01:00"; saved on your tap (source chat), so the housemate stops asking in that window. Rules stay in `config.toml`, which only you edit.
   - change: a timer moved, or a new pair on any days, for a device set to write; Do it, or Do it anyway after it told you the days it would get in the way.
-  - switch_off: now, for a device set to write that need not always run; undo in the inbox for a day.
+  - switch_off: now, for a device set to write that need not always run; undo on Insights for a day.
   The setup chat stays a separate agent on the Devices page. The review chat and the Assistant share one reply loop (`agents/base.py`): read each thing once a chat, numbers only from the brief, a tool or you, no system words.
 - **Planner** is a separate agent on the shared base, started every Sunday. It reads the week's signals, answers and automations, and proposes timer changes as one plan. On a time-of-use tariff it also suggests moving use to cheaper hours. **Goal first (revised 2026-11-25):** the Planner works to a monthly kgCO2e goal for the metered plugs. Code projects the month and the gap, gathers priced candidates (timer moves, new off times where a device is left on, actions for the owner), and a solver (OR-Tools CP-SAT) picks the set that closes the gap with the least disruption, or reports the shortfall ([ADR-003](adr/003-solver-not-llm-loop.md)). The model orders and explains.
 - **The goal (code, 5b3).** `[goal] month_kgco2e` in `config.toml`, set only by the owner (FR-22). Once a day code works out the month so far from the plugs' readings and the rest of the month from each plug's average for each hour of the week over the last 14 days. On track under 90% of the goal (`at_risk`), at risk up to it, off track over it. Off track raises goal drift (FR-10) at most once a week, as a note in the inbox and the evening summary. Example on real data: November heading to 14.6 kWh, 6.2 kgCO2e for the 11 plugs.
@@ -251,11 +253,11 @@ Replay cases come from real nights (like Desk 2 on 1 to 2 November) with a scrip
 
 | Failure | What happens |
 |---|---|
-| Internet down | Logger, signals, health notices on the local inbox, and the Actuator keep working. AI signals wait and run when it returns. Other jobs never stop because an AI call failed |
+| Internet down | Logger, signals, health notices in the local web app, and the Actuator keep working. AI signals wait and run when it returns. Other jobs never stop because an AI call failed |
 | AI call keeps failing for one signal | After 3 tries the signal is parked and flagged, so it does not block the others |
 | Logger stopped | "No reading for 5 minutes" health notice |
 | Every plug silent | "Lost contact with every plug: power cut or the hub's Wi-Fi" |
-| Write fails or read-back differs | Old timers kept; marked "write failed"; notice in the local inbox. No automatic retry |
+| Write fails or read-back differs | Old timers kept; marked "write failed"; notice in the local web app. No automatic retry |
 | Budget cap | AI signals wait; health notices still go out |
 
 ## What changes in the code

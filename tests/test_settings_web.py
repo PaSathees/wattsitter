@@ -323,11 +323,12 @@ def test_said_shows_only_known_words(client):
     assert "Pay here" not in c.get("/settings?said=Pay%20here").text
 
 
-def test_the_settings_page_is_the_last_tab_with_a_way_back(client):
+def test_settings_is_a_tab_so_its_title_sits_by_the_bell_with_no_way_back(client):
     c, _, _ = client
     page = flat(c.get("/settings").text)
     assert '<a class="tab" href="/settings" aria-current="page">' in page
-    assert "data-back" in page
+    assert "data-back" not in page  # a tab, as Devices and Logs: no Back above the title
+    assert '<div class="devices settings"> <h1>Settings</h1>' in page
     assert NOW  # the fixture's clock
 
 

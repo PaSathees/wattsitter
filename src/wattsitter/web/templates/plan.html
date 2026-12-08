@@ -5,10 +5,10 @@
 {% from "_words.html" import change_words %}
 {% from "_toast.html" import toast %}
 {% from "_planner_said.html" import said_by_planner %}
+{% from "_fix_actions.html" import fix_actions %}
 {#- The Plan (Minimal, S4): the Planner and when; the month against the goal in kg, with a
     table in kWh, LKR and kg; each open fix with its saving, the watts behind it and round
     buttons; what was done. Talk puts the change into the Timeline's chat and opens it. -#}
-{% macro talk(f, cls, label) %}<form method="post" action="/ask/talk"><input type="hidden" name="tok" value="{{ ask_tok }}"><input type="hidden" name="text" value="Talk over the {{ f.name }} change."><button class="btn {{ cls }}"{% if not label %} aria-label="Talk it over" title="Talk it over"{% endif %}>{{ icon("ask") }}{% if label %}<span>{{ label }}</span>{% endif %}</button></form>{% endmacro %}
 {% macro fix_head(f) %}
 <div class="fix-head{% if f.look %} kind-{{ f.look }}{% endif %}">
   <span class="ic">{{ icon(f.icon) }}</span>
@@ -52,10 +52,7 @@
   {{ fix_head(f) }}
   {% if f.tag or f.gap %}<p class="meta">{% if f.tag %}<span class="fix-tag {{ f.tag.kind }}">{{ icon(f.tag.icon, "i i-xs") }}{{ f.tag.text }}</span>{% endif %}{% if f.gap %}<span class="gap">{{ icon("goal", "i i-xs") }}{{ f.gap }}</span>{% endif %}</p>{% endif %}
   <div class="actions">
-    {% if f.talk %}{{ talk(f, "btn-primary", "Talk it over") }}
-    {% elif f.primary %}<form method="post" action="{{ f.primary.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.primary.tok }}"><button class="btn btn-primary">{{ icon("check") }}<span>{{ f.primary.label }}</span></button></form>{% endif %}
-    <form method="post" action="{{ f.not_now.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.not_now.tok }}"><button class="btn btn-quiet">{{ icon("x", "i i-sm") }}<span>Not now</span></button></form>
-    {% if not f.talk %}{{ talk(f, "btn-quiet", "") }}{% endif %}
+    {{ fix_actions(f, ask_tok) }}
     {% if f.line %}<details class="why"><summary>Why</summary>
       <p class="seen">{{ icon("bolt", "i i-xs") }}<span>{{ f.line }}{% if f.talk %} It would have got in the way on some days.{% endif %}</span></p>
       {% if f.why %}<p>{{ f.why }}</p>{% endif %}</details>{% endif %}

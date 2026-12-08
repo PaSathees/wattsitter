@@ -91,8 +91,26 @@ def test_a_chat_holds_still_while_typing_on_a_phone():
     assert re.search(r"body\.chat-page\.typing \.tabbar \{[^}]*display: none", CSS)
 
 
-def test_a_phone_under_400_px_names_the_plan_tab_short():
-    """Three tab names and the bell do not fit in 343 px: there the plan tab says Plan."""
-    assert ".in-short { display: none; }" in CSS
-    narrow = CSS.split("@media (max-width: 399px) {")[1].split("\n}")[0]
-    assert ".in-long { display: none; }" in narrow and ".in-short { display: inline; }" in narrow
+def test_an_icon_only_filter_or_tab_is_a_round_chip_with_a_full_touch_area():
+    """On a phone the Timeline's filters and Insights' tabs show icons, the chosen one with
+    its name too. The bell (44 px) must not stretch them into tall ovals: the row centres
+    them, an icon-only one is a 36 px circle, and its tap area still reaches 44 px."""
+    assert re.search(r"\.icon-row \{[^}]*align-items: center", CSS)
+    phone = CSS.split("/* On a phone an icon row shows icons")[1].split("\n}\n")[0]
+    one = r"\.icon-row > a:not\(\.row-ic\)"
+    assert re.search(one + r":not\(\[aria-current\]\) \{[^}]*width: 36px; height: 36px", phone)
+    assert re.search(one + r"::after \{[^}]*inset: -4px", phone)
+    assert re.search(r"\.icon-row > a:not\(\[aria-current\]\) \.lbl \{[^}]*clip-path", phone)
+
+
+def test_an_icon_row_stays_one_line_so_the_bell_never_drops():
+    """A chosen filter shows its name, so the row grows. It scrolls sideways instead of
+    wrapping, which kept pushing the bell down to a line of its own."""
+    assert CSS.count(".chips {") == 1  # one rule, so a later copy cannot undo nowrap
+    row = re.search(r"\.icon-row \{[^}]*\}", CSS)
+    assert row and "flex-wrap: nowrap" in row.group()
+
+
+def test_the_timeline_filters_are_bare_icons_with_no_outline():
+    chip = re.search(r"\.tl-filters \.chip \{[^}]*\}", CSS)
+    assert chip and "border: 0" in chip.group() and "1px solid" not in chip.group()

@@ -23,6 +23,18 @@ from wattsitter.web import chat as webchat
 
 KEY = "s3cret"
 NOW = datetime(2026, 11, 2, 1, 30, tzinfo=UTC)  # 07:00 in Colombo
+
+
+def old_plan_chat(db, *, plan_id=1, item_id=None, now=NOW):
+    """A plan talk chat as the hub kept them before T3, when plan talk had its own page.
+    Nothing opens one now; the Timeline and Logs still show the old ones."""
+    with db:
+        cur = db.execute("INSERT INTO chats (site_id, kind, created, plan_id, item_id)"
+                         " VALUES (1, 'review', ?, ?, ?)",
+                         (now.astimezone(UTC).isoformat(), plan_id, item_id))  # fmt: skip
+    return cur.lastrowid or 0
+
+
 OFF, OK = Choice("Switch off", "switch_off_now"), Choice("Normal", "save_habit")
 ASK = Decision("ask", "Desk 2 is still on. Switch it off?", (OFF, OK))
 
@@ -244,6 +256,7 @@ def test_a_message_is_saved_and_its_reply_streams(chat):
     c, db, tok = chat
     r = c.post("/setup/Plug-1/say", data={"text": "the roof light", "tok": tok})
     assert 'class="bubble owner"' in r.text and "the roof light" in r.text
+    assert '<span class="tl-you">' in r.text and "<b>You</b>" in r.text  # who said it
     assert f'sse-connect="/setup/Plug-1/reply?tok={tok}"' in r.text
     model([[{"type": "tool_use", "id": "t1", "name": "power", "input": {"device": "Desk 2",
                                                                          "hours": 24}},
@@ -286,9 +299,8 @@ def test_a_reload_while_answered_shows_the_answer_without_a_model_call(chat):
     store.add_turn(db, chat_id=1, site_id=1, role="agent", text="Which room?", now=NOW)
     web.app.dependency_overrides[web.stepper] = lambda: None
     ((kind, html),) = events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)
-    assert kind == "done" and html.endswith(
-        '<div class="bubble agent rich" data-say><p>Which room?</p></div>'
-    )
+    assert kind == "done" and html.startswith('<div class="turn">')
+    assert '<div class="bubble agent rich" data-say><p>Which room?</p></div>' in html
     assert "<b>Wattsitter</b>" in html
 
 

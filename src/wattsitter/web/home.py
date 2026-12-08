@@ -1,6 +1,7 @@
-"""Home (was the inbox), Minimal since S3b-1: the logo, banners only when something is
-wrong, the month against the goal as one line and a thin bar, today's power against a usual
-day, what needs the owner, and the last notes with the agent that wrote them.
+"""Insights' Overview (was Home, and before that the inbox): banners only when something
+is wrong, the month against the goal and today's power against a usual day, what Wattsitter
+did, the devices on now, AI this month, and what an agent switched off that can go back on.
+"/" opens the Timeline (ADR-014).
 
 Numbers come from code (goal status, readings); this file only shapes them for the page:
 the bar's widths, the power lines' points, and each device's look (kind colour and icon).
@@ -16,7 +17,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from wattsitter import actuator, config, notify, prefs, readings, store
 from wattsitter.config import Config
-from wattsitter.owner import Question
 from wattsitter.web import fmt, login, story
 from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, pages, toast
 
@@ -25,11 +25,8 @@ router = APIRouter()
 STALE = timedelta(minutes=10)  # no reading for this long: say so on top
 GONE = timedelta(days=1)  # a plug quiet for longer is gone, not stale: no banner
 NOW_FROM = timedelta(minutes=5)  # "watts now" is the newest round this recent
-DOES_ICON = {"switch_off_now": "power", "save_habit": "check", "remind_later": "clock",
-             "nothing": "x"}  # fmt: skip
 ON_FROM = readings.STANDBY_W  # W: with no relay known, this or more is on (as on Devices)
 ON_MAX = 4  # Devices on now lists this many, most W first
-SITE = {"name": "Home", "look": "", "icon": "plan"}  # a note about the whole house
 
 
 @router.get("/", dependencies=[login.Owner])
@@ -100,16 +97,6 @@ def spend(db: Connection, cfg: Config, site: int, now: datetime) -> dict[str, An
     limit = cfg.budget.month_usd
     return {"used": f"${used:.2f}", "limit": f"${limit:.2f}",
             "part": min(100, round(100 * used / limit)) if limit > 0 else 100}  # fmt: skip
-
-
-def question(q: Question, devices: dict[str, dict[str, str]], key: str, zone: ZoneInfo
-             ) -> dict[str, Any]:  # fmt: skip
-    """One due question as a card: its device, time, text and a button per choice."""
-    choices = [{"label": c.label, "url": notify.answer_url("", key, q.id, n),
-                "icon": DOES_ICON.get(c.does, "check"), "primary": c.does == "switch_off_now"}
-               for n, c in enumerate(q.decision.choices, 1)]  # fmt: skip
-    return {**devices.get(q.plug_mac, SITE), "text": q.decision.text, "at": fmt.hm(q.send_at, zone),
-            "choices": choices, "why": f"/ask/why/{q.id}"}  # fmt: skip
 
 
 def today(cfg: Config, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:

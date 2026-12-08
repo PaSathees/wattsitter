@@ -4,7 +4,7 @@ typing dots, Why? from Home, and the device an Ask chat is about."""
 import json
 import re
 
-from tests.test_app import KEY, NOW, events, speaks
+from tests.test_app import KEY, NOW, events, old_plan_chat, speaks
 from wattsitter import app as web
 from wattsitter import notify, store
 
@@ -36,7 +36,7 @@ def test_an_answer_says_who_checked_what_and_keeps_it_after_a_reload(home):
     done = flat(ask(c, [use("power", 1, device="Desk 2", hours=6),
                         use("power", 2, device="Desk 2", hours=24)],
                     [use("usual", 3, device="Desk 2")], said("Desk 2 is on.")))  # fmt: skip
-    assert 'aria-label="Wattsitter"' in done and "<b>Wattsitter</b>" in done
+    assert 'data-who="assistant"' in done and "<b>Wattsitter</b>" in done
     assert "checked 3 things" in done
     assert "its power ×2" in done and "usual week" in done
     assert done.count('href="/activity/runs/ask:1:2"') == 3  # two tool chips and the steps chip
@@ -68,7 +68,7 @@ def test_the_planner_joins_ask_only_for_the_plan(home):
     c, _, _, _ = home
     joined = flat(ask(c, [use("month", 1)], said("You are over the goal.")))
     assert "joined to check this week" in joined
-    assert 'aria-label="Planner"' in joined and "the month" in joined
+    assert 'data-who="planner"' in joined and "the month" in joined
     plain = flat(ask(c, [use("usual", 2, device="Desk 2")], said("Normal."), text="And now?"))
     assert "Planner joined" not in plain
 
@@ -115,7 +115,7 @@ def test_why_shows_the_housemates_own_reason_once(home):
     assert "left on since" in log[2].text and log[2].run_id == "event:1"
     assert store.chat(db, chat_id=1).plug_mac == "AA"  # pyright: ignore[reportOptionalMemberAccess]
     page = flat(c.get("/ask").text)
-    assert 'aria-label="Housemate"' in page and "<b>Housemate</b>" in page
+    assert 'data-who="housemate"' in page and "<b>Housemate</b>" in page
     assert 'placeholder="Ask about Desk 2"' in page
     why(c)
     assert len(store.chat_log(db, chat_id=1)) == 3  # a second tap writes nothing
@@ -243,7 +243,7 @@ def test_another_sites_chat_has_no_log_here(home):
 
 def test_an_old_plan_talks_log_goes_back_to_the_timeline_chat(home):
     c, db, _, _ = home
-    old = store.open_review(db, site_id=1, plan_id=1, item_id=1, now=NOW)  # before T3
+    old = old_plan_chat(db, item_id=1)
     store.add_turn(db, chat_id=old, site_id=1, role="agent", text="Hi.", now=NOW)
     assert 'href="/timeline#chat" data-back' in flat(c.get(f"/activity/chats/{old}").text)
 

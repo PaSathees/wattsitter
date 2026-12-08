@@ -3,6 +3,7 @@ the four agents as animals, and the simple Notifications list."""
 
 import pytest
 
+from wattsitter.web import icons
 from wattsitter.web.deps import pages
 
 TABS = [("/timeline", "Timeline"), ("/insights", "Insights"), ("/setup", "Devices"),
@@ -91,24 +92,27 @@ def test_wattsitter_wears_the_apps_logo():
 def test_on_the_timeline_the_bell_ends_the_filter_row(client):
     c, _, _ = client
     page = " ".join(c.get("/timeline").text.split())
-    row = page[page.index('<nav class="tl-filters') :]
+    row = page[page.index('<nav class="tl-filters icon-row"') :]
     row = row[: row.index("</nav>")]
     assert 'id="bell"' in row and page.count('id="bell"') == 1
     assert '<h1 class="tl-title phone-sr">Timeline</h1>' in page  # the tab names it on a phone
     assert '<span class="lbl">Housemate</span>' in row  # a phone shows the chosen one's name
 
 
-PLAN_TAB = '<span class="in-long">This week\'s plan</span><span class="in-short">Plan</span>'
+IN_TABS = [("/insights", "Overview", "home"), ("/patterns", "Patterns", "trend"),
+           ("/plan", "This week&#39;s plan", "plan")]  # fmt: skip
 
 
-@pytest.mark.parametrize(("path", "here"), [("/insights", "Overview"), ("/patterns", "Patterns"),
-                                            ("/plan", PLAN_TAB)])  # fmt: skip
-def test_insights_has_three_tabs_with_the_bell_at_the_end(client, path, here):
+@pytest.mark.parametrize(("path", "here"), [(h, label) for h, label, _ in IN_TABS])
+def test_insights_has_three_tabs_with_icons_and_the_bell_at_the_end(client, path, here):
     c, _, _ = client
     page = " ".join(c.get(path).text.split())
-    row = page[page.index('<nav class="in-tabs"') :]
+    row = page[page.index('<nav class="in-tabs icon-row"') :]
     row = row[: row.index("</nav>")]
-    assert [x.split('"')[0] for x in row.split('href="')[1:4]] == ["/insights", "/patterns",
-                                                                    "/plan"]  # fmt: skip
-    assert f'aria-current="page">{here}</a>' in row and row.count("aria-current") == 1
+    tabs = row.split('<a href="')[1:]
+    assert [x.split('"')[0] for x in tabs] == [h for h, _, _ in IN_TABS]
+    for tab, (_, label, name) in zip(tabs, IN_TABS, strict=True):  # an icon, then the name
+        assert icons.PATHS[name] in tab and tab.split("</a>")[0].endswith(
+            f'<span class="lbl">{label}</span>')  # fmt: skip
+    assert f'aria-current="page" title="{here}">' in row and row.count("aria-current") == 1
     assert 'id="bell"' in row and page.count('id="bell"') == 1

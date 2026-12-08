@@ -13,7 +13,7 @@ flowchart LR
   P["Smart plugs<br/>run their own timers"] --> L["Logger"] --> DB[("Database")]
   DB --> S["Signals<br/>code"]
   S -- "signal" --> A["Housemate<br/>AI agent"]
-  A -- "question" --> O["Your phone<br/>and inbox"]
+  A -- "question" --> O["Your phone<br/>and the web app"]
   DB --> W["Planner<br/>weekly, to the goal"] -- "plan" --> O
   O -- "your tap" --> X["Actuator<br/>code"] --> P
 ```
@@ -32,7 +32,7 @@ git clone https://github.com/PaSathees/wattsitter.git && cd wattsitter
 cp config.example.toml config.toml        # set your site name and time zone
 docker compose run --rm jobs find         # finds your plugs: paste the lines into config.toml
 cp .env.example .env                      # WATTSITTER_HUB: this box's address (find prints it); your API key if any
-docker compose up -d                      # logger, jobs, inbox and ntfy
+docker compose up -d                      # logger, jobs, web app and ntfy
 docker compose exec jobs wattsitter ping      # connect the ntfy app on your phone
 ```
 

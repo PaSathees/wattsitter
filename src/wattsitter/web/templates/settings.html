@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block body_class %}wide-page full-page{% endblock %}
 {% from "_agent.html" import agent %}
-{% from "_controls.html" import back, switch %}
-{#- Settings (Min-Settings, S6b): what the owner changes in the app, then what config.toml
-    sets, each with a lock: the app shows it but cannot change it (ADR-011). -#}
+{% from "_controls.html" import switch %}
+{#- Settings (Min-Settings, S6b), the last tab: what the owner changes in the app, then
+    what config.toml sets, each with a lock: the app shows it but cannot change it
+    (ADR-011). A tab, so no Back: the title sits by the bell, as on Devices and Logs. -#}
 {% macro ic(name) %}<span class="sic">{{ icon(name) }}</span>{% endmacro %}
 {% macro lock() %}<span class="lock">{{ icon("lock", "i i-sm", "set in config.toml") }}</span>{% endmacro %}
 {% block main %}
 <div class="devices settings">
-{{ back("/setup") }}
 <h1>Settings</h1>
 {% if said %}<div class="card said" role="status">{{ said }}</div>{% endif %}
 <div class="scols">

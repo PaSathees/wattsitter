@@ -4,7 +4,7 @@ Six steps, about 20 minutes. Everything runs in Docker on one always-on computer
 
 ```
 smart plugs (Wi-Fi) ──► the hub: docker compose ──► your phone (ntfy app)
-                         logger · jobs · inbox · ntfy
+                         logger · jobs · web · ntfy
 ```
 
 ## What you need
@@ -62,7 +62,7 @@ This starts four services:
 |---|---|
 | `logger` | Reads every plug once a minute into `data/energy.db` |
 | `jobs` | Every minute: signals, the housemate, messages. Learns each plug's usual week daily |
-| `web` | The inbox at `http://<the hub>:8765` |
+| `web` | The web app at `http://<the hub>:8765` |
 | `ntfy` | Sends messages to your phone |
 
 ## 6. Connect your phone
@@ -88,7 +88,7 @@ Run `docker compose exec jobs wattsitter goal`. It shows this month so far for y
 month_kgco2e = 5.5
 ```
 
-Then `docker compose up -d`. Once a day the inbox shows the month against the goal: on track, at risk (over 90% of it) or off track. Heading over it adds a note, at most once a week.
+Then `docker compose up -d`. Once a day Insights shows the month against the goal: on track, at risk (over 90% of it) or off track. Heading over it adds a note, at most once a week.
 
 ## 9. Let it switch a device (optional)
 
@@ -96,7 +96,7 @@ At first Wattsitter only asks and records your answers (watch-only mode). To let
 
 1. In `config.toml`, set that device's `access = "write"`. Start with one that is safe to switch off, like a TV box.
 2. Set a login in `.env` (`WATTSITTER_PASSWORD`, or `WATTSITTER_TAILSCALE_USER`), then `docker compose up -d`.
-3. On the Devices page, tap **Turn watch-only mode off**.
+3. In Settings, turn **Watch-only mode** off.
 
 The Devices page then shows each such device's state with a **Switch off** or **Switch on** button, and every plug's power and timers. Each switch off is read back from the plug and kept in the history. For a day, the inbox and the phone's "Done" message have a **Switch back on** button. A timer goes in two free slots of 9 to 16 (slots 1 to 8 stay yours; a disabled timer in 9 to 16 may be reused), the "on" timer first, each read back; if any step fails, the old timers are put back. A plug is changed at most 4 times a day, and a device that must always run (a fridge, a router) is never switched off.
 
@@ -105,7 +105,7 @@ The Devices page then shows each such device's state with a **Switch off** or **
 | To | Run |
 |---|---|
 | Tell it what each plug powers (it asks better questions) | The Devices page, `http://<the hub>:8765/setup`, or `wattsitter house Plug-1 kind=computer` |
-| See open questions, or answer one | `docker compose exec jobs wattsitter questions`, or the inbox page |
+| See open questions, or answer one | `docker compose exec jobs wattsitter questions`, or the Timeline |
 | Watch what it does | `docker compose logs -f jobs` |
 | Update | `git pull && docker compose up -d --build` |
 

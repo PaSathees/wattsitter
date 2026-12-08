@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_goal.html" import goal_bar %}
 {% from "_agent.html" import agent %}
+{% from "_fix_actions.html" import fix_actions %}
+{% from "_message.html" import message %}
 {#- T1 (ADR-014): every agent's posts and the owner's, newest last, by day; each post opens
     its log or the page that acts on it today. T2: the Ask chat at the foot, with one
     message box, laid out as a chat (only the middle scrolls). -#}
@@ -8,15 +10,14 @@
 {% block body_class %}chat-page tl-page{% endblock %}
 {% from "_bell.html" import bell_icon with context %}
 {% block bell %}{% endblock %}{# at the end of the filter row instead #}
-{#- Pinned: only the feed scrolls under the title, the month's goal and the filters -#}
+{#- Pinned: only the feed scrolls under the title, the filters and the month's goal -#}
 {% block header %}<header class="tl-top"><h1 class="tl-title phone-sr">Timeline</h1>
-{% if month %}<a class="tl-goal" href="/plan" aria-label="This month against the goal. Open the plan.">{{ goal_bar(month, short=true) }}</a>{% endif %}
-
-<nav class="tl-filters chips" aria-label="Show posts from">
+<nav class="tl-filters icon-row" aria-label="Show posts from">
   <a class="chip" href="/timeline"{% if not who %} aria-current="true"{% endif %}>All</a>
-  {% for key, label in filters.items() %}<a class="chip" href="/timeline?who={{ key }}"{% if who == key %} aria-current="true"{% endif %} title="{{ label }}">{{ agent(key if key != "setup" else "hub", 18, false) }}<span class="lbl">{{ label }}</span></a>{% endfor %}
+  {% for key, label in filters.items() %}<a class="chip" href="/timeline?who={{ key }}"{% if who == key %} aria-current="true"{% endif %} title="{{ label }}">{{ agent(key if key != "setup" else "hub", 28, false) }}<span class="lbl">{{ label }}</span></a>{% endfor %}
   {% if bell is not none %}{{ bell_icon("row-ic") }}{% endif %}
 </nav>
+{% if month %}<a class="tl-goal" href="/plan" aria-label="This month against the goal. Open the plan.">{{ goal_bar(month, short=true) }}</a>{% endif %}
 </header>{% endblock %}
 {% block main %}
 {% from "_toast.html" import toast %}{{ toast(said) }}
@@ -37,8 +38,8 @@
   <section class="tl-chat" aria-label="Chat at {{ i.at }}">
     <p class="tl-who caption">Chat · {{ i.at }}{% if i.device %} · {{ i.device }}{% endif %}{% if i.plan %}<span class="tl-tag">plan talk</span>{% endif %}<span class="tl-links">{{ act(i.link, "Open the log", "log") }}</span></p>
     {% for role, text, at in i.turns %}
-    {% if role == "owner" %}<div class="bubble owner">{{ text }}</div>
-    {% else %}<p class="tl-by caption">{{ agent(i.animal, 20, false) }}<b>{{ i.name }}</b> {{ at }}</p><div class="bubble agent rich">{{ text | rich }}</div>{% endif %}
+    {% if role == "owner" %}{% call message("owner", at) %}<div class="bubble owner">{{ text }}</div>{% endcall %}
+    {% else %}{% call message(i.animal, at, name=i.name) %}<div class="bubble agent rich">{{ text | rich }}</div>{% endcall %}{% endif %}
     {% endfor %}
   </section>
   {% if i.fold %}</details>{% endif %}
@@ -52,9 +53,7 @@
         <form method="post" action="{{ i.why }}"><input type="hidden" name="tok" value="{{ ask_tok }}"><button class="btn btn-quiet">{{ icon("ask") }}<span>Why?</span></button></form></div>{% endif %}
       {% if i.fixes %}<details class="tl-plan" open><summary class="caption">{{ icon("plan", "i i-sm") }}{{ i.fixes | length }} to do</summary>
         {% for f in i.fixes %}<div class="tl-fix"><p><b>{{ f.name }}</b>: {{ f.what }}{% if f.saves %}<br><span class="caption">{{ f.saves }}</span>{% endif %}</p>
-          <div class="actions tl-answer">{% if f.primary %}<form method="post" action="{{ f.primary.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.primary.tok }}"><button class="btn btn-primary">{{ icon("check") }}<span>{{ f.primary.label }}</span></button></form>{% endif %}
-            <form method="post" action="{{ f.not_now.url }}" hx-boost="true"><input type="hidden" name="tok" value="{{ f.not_now.tok }}"><button class="btn btn-quiet">{{ icon("x", "i i-sm") }}<span>Not now</span></button></form>
-            <form hx-post="/ask/say" hx-target="#chat" hx-swap="beforeend"><input type="hidden" name="tok" value="{{ tok }}"><input type="hidden" name="text" value="Talk over the {{ f.name }} change.">{% if f.talk %}<button class="btn btn-primary">{{ icon("ask", "i i-sm") }}<span>Talk it over</span></button>{% else %}<button class="btn btn-quiet" aria-label="Talk it over" title="Talk it over">{{ icon("ask") }}</button>{% endif %}</form></div></div>{% endfor %}
+          <div class="actions tl-answer">{{ fix_actions(f, tok, here=true) }}</div></div>{% endfor %}
       </details>{% endif %}
     </div>
   </article>

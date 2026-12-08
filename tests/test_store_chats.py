@@ -1,6 +1,6 @@
 """Chat messages keep what the agent checked and its run (UI v2 S5)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -65,3 +65,20 @@ def test_an_older_app_db_gets_empty_steps_and_runs(tmp_path):
     db = store.connect(tmp_path / "app.db")
     assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION == 22
     assert store.chat_log(db, chat_id=chat) == [store.ChatTurn("agent", "Hi")]
+
+
+def test_packs_gives_each_runs_pack_from_its_newest_try(db):
+    def run(run_id, at, used):
+        steps = [store.StepRow(1, "trigger", "your question", 0, 0, None, "ok", "", ""),
+                 store.StepRow(2, "tool", "pack", 1, 0, None, "ok", "LG TV", used)]  # fmt: skip
+        store.add_trace(db, site_id=1, run_id=run_id, agent="assistant", cause="your question",
+                        outcome="answered", repeats="", at=at, ms=5, steps=steps)  # fmt: skip
+
+    run("ask:1:2", NOW, "the time, LG TV: its details")
+    run("ask:1:2", NOW + timedelta(minutes=1), "the time, the goal")  # tried again
+    run("ask:1:4", NOW, "every device")
+    assert store.packs(db, site_id=1, run_ids=["ask:1:2", "ask:1:4", "ask:1:6"]) == {
+        "ask:1:2": "the time, the goal",
+        "ask:1:4": "every device",
+    }
+    assert store.packs(db, site_id=1, run_ids=[]) == {}

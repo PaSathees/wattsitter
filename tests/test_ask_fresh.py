@@ -1,5 +1,5 @@
-"""The Ask tab opens a fresh chat with starters; past chats are a "Recent" list below.
-Start again goes: the tab does that now. Back goes where you came from."""
+"""The Assistant's chat is at the foot of the Timeline (T3); /ask/new starts a fresh one,
+and a past chat reads back on its own page."""
 
 from datetime import timedelta
 
@@ -21,14 +21,22 @@ def asked(c, db, text):
     return chat
 
 
-def test_the_tab_opens_a_fresh_chat_and_keeps_the_old_one(home):
+def test_old_ask_links_go_to_the_timelines_chat(home):
+    """T3: the chat is at the foot of the Timeline; /ask and /ask?plug=X go there."""
+    c, _, _, _ = home
+    r = c.get("/ask", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/timeline"
+    r = c.get("/ask?plug=Plug-1", follow_redirects=False)
+    assert r.headers["location"] == "/timeline?plug=Plug-1"
+
+
+def test_a_fresh_chat_closes_the_old_one_and_goes_to_the_timeline(home):
     c, db, _, _ = home
-    assert 'class="tab" href="/ask/new"' in c.get("/plan").text  # on every page
     old = asked(c, db, "What is on now?")
     r = c.get("/ask/new", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/ask"
+    assert r.status_code == 303 and r.headers["location"] == "/timeline#chat"
     assert store.chat(db, chat_id=old).status == "closed"  # pyright: ignore[reportOptionalMemberAccess]
-    c.get("/ask")
+    c.get("/timeline")
     new = store.open_assistant(db, site_id=1, now=NOW)
     assert new != old and [r for _, r, _ in store.turns(db, chat_id=new)] == ["agent"]
 
@@ -53,18 +61,6 @@ def test_a_chat_with_nothing_asked_or_a_reply_running_is_kept(home):
     assert store.chat(db, chat_id=1).status == "closed"  # pyright: ignore[reportOptionalMemberAccess]
 
 
-def test_a_fresh_chat_has_starters_and_the_recent_chats(home):
-    c, db, _, _ = home
-    old = asked(c, db, "Which device used most yesterday?")
-    page = c.get("/ask/new").text
-    assert page.count('class="starter"') == 3 and "What is on now?" in page
-    assert "Recent" in page and f'href="/ask/chats/{old}"' in page
-    assert "Which device used most yesterday?" in page.split("Recent")[1]
-    asked(c, db, "And today?")
-    page = c.get("/ask").text
-    assert 'class="starter"' not in page and "Recent" not in page  # a chat under way
-
-
 def test_a_past_chat_reads_back_with_no_message_box(home):
     c, db, _, _ = home
     old = asked(c, db, "What is on now?")
@@ -72,14 +68,14 @@ def test_a_past_chat_reads_back_with_no_message_box(home):
     page = c.get(f"/ask/chats/{old}").text
     assert "What is on now?" in page and "An answer." in page
     assert 'hx-post="/ask/say"' not in page and "data-back" in page
-    assert c.get(f"/ask/chats/{old + 1}", follow_redirects=False).headers["location"] == "/ask"
+    assert c.get(f"/ask/chats/{old + 1}", follow_redirects=False).headers["location"] == (
+        "/timeline#chat"
+    )
     assert c.get("/ask/chats/99").status_code == 404
 
 
-def test_ask_has_no_start_again_and_back_goes_where_you_came_from(home):
+def test_ask_has_no_start_again(home):
     c, _, _, _ = home
-    page = c.get("/ask").text
-    assert "Start again" not in page and "data-back" in page
     assert c.post("/ask/restart", data={"tok": TOK}).status_code in (404, 405)
     assert "Start again" in c.get("/setup/Plug-1").text  # the setup chat keeps its own
 

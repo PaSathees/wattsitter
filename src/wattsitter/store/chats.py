@@ -113,22 +113,6 @@ def open_chat(db: sqlite3.Connection, *, site_id: int, mac: str, kind: str, now:
     return cur.lastrowid or 0
 
 
-def open_review(db: sqlite3.Connection, *, site_id: int, plan_id: int, item_id: int | None,
-                now: datetime) -> int:  # fmt: skip
-    """The open review chat for one plan item, or for the whole plan (item_id None), or a
-    new one. Returns its id."""
-    with db:
-        row = db.execute("SELECT id FROM chats WHERE kind = 'review' AND status = 'open'"
-                         " AND plan_id = ? AND item_id IS ? ORDER BY id DESC LIMIT 1",
-                         (plan_id, item_id)).fetchone()  # fmt: skip
-        if row:
-            return row[0]
-        cur = db.execute("INSERT INTO chats (site_id, kind, created, plan_id, item_id)"
-                         " VALUES (?, 'review', ?, ?, ?)",
-                         (site_id, _utc(now), plan_id, item_id))  # fmt: skip
-    return cur.lastrowid or 0
-
-
 def open_assistant(db: sqlite3.Connection, *, site_id: int, now: datetime) -> int:
     """The site's open Assistant chat, or a new one. Returns its id. The look and the new
     chat are one step, so two pages opened at once share one chat."""
@@ -187,6 +171,25 @@ def add_turn(db: sqlite3.Connection, *, chat_id: int, site_id: int, role: str, t
     return cur.lastrowid or 0
 
 
+Said = list[tuple[str, str, datetime]]  # a chat's messages: (role, text, when)
+
+
+def chats_between(db: sqlite3.Connection, *, site_id: int, since: datetime, until: datetime
+                  ) -> list[tuple[int, str, str | None, Said]]:  # fmt: skip
+    """Chats the owner wrote in between two times, oldest first, as (id, kind, the device's
+    mac or None, every message as (role, text, when)). The Timeline page shows them."""
+    sql = """SELECT c.id, c.kind, c.plug_mac, t.role, t.text, t.ts_utc FROM chats c
+             JOIN chat_turns t ON t.chat_id = c.id WHERE c.site_id = ? AND c.id IN
+             (SELECT chat_id FROM chat_turns WHERE role = 'owner' AND ts_utc >= ?
+              AND ts_utc <= ?) ORDER BY c.id, t.id"""
+    found: dict[int, tuple[int, str, str | None, Said]] = {}
+    for cid, kind, mac, role, text, at in db.execute(sql, (site_id, _utc(since), _utc(until))):
+        found.setdefault(cid, (cid, kind, mac, []))[3].append(
+            (role, text, datetime.fromisoformat(at))
+        )
+    return list(found.values())
+
+
 def turns(db: sqlite3.Connection, *, chat_id: int) -> list[tuple[int, str, str]]:
     """A chat's messages as (id, role, text), oldest first."""
     sql = "SELECT id, role, text FROM chat_turns WHERE chat_id = ? ORDER BY id"
@@ -219,6 +222,18 @@ def run_seconds(db: sqlite3.Connection, *, site_id: int, run_ids: Sequence[str]
     sql = f"""SELECT run_id, SUM(latency_ms) FROM llm_calls WHERE site_id = ?
                AND run_id IN ({marks}) GROUP BY run_id"""
     return {run: round(ms / 1000, 1) for run, ms in db.execute(sql, (site_id, *run_ids))}
+
+
+def packs(db: sqlite3.Connection, *, site_id: int, run_ids: Sequence[str]) -> dict[str, str]:
+    """What each run's agent read first, in words (its "tool" step "pack", C2), from the
+    run's newest try; a run with none is left out. "What I used" shows it."""
+    if not run_ids:
+        return {}
+    marks = ", ".join("?" * len(run_ids))  # a chat holds far fewer than SQLite's 999
+    sql = f"""SELECT t.run_id, s.output FROM traces t JOIN steps s ON s.trace_id = t.id
+              WHERE t.site_id = ? AND t.run_id IN ({marks}) AND s.kind = 'tool'
+              AND s.name = 'pack' ORDER BY t.ts_utc, t.id"""
+    return dict(db.execute(sql, (site_id, *run_ids)).fetchall())  # the newest try last, so it wins
 
 
 @dataclass(frozen=True)

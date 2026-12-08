@@ -251,10 +251,10 @@ def test_with_a_login_the_end_date_shows_on_settings_and_home(signed_in):
     assert (r.status_code, r.headers["location"]) == (303, "/settings")
     assert prefs.watch_only_until(db, site_id=1) == date(2026, 11, 7)
     assert 'name="until" value="2026-11-07"' in flat(c.get("/settings").text)
-    assert "Wattsitter asks but never switches. Ends 7 Nov." in flat(c.get("/").text)
+    assert "Wattsitter asks but never switches. Ends 7 Nov." in flat(c.get("/insights").text)
     c.post("/watch-only/until", data={**data, "until": ""})  # cleared
     assert prefs.watch_only_until(db, site_id=1) is None
-    assert "Ends" not in flat(c.get("/").text)
+    assert "Ends" not in flat(c.get("/insights").text)
 
 
 @pytest.mark.parametrize(("until", "code"), [("2026-11-02", 422), ("2027-12-01", 422),
@@ -323,11 +323,12 @@ def test_said_shows_only_known_words(client):
     assert "Pay here" not in c.get("/settings?said=Pay%20here").text
 
 
-def test_the_settings_page_is_the_gear_with_a_way_back(client):
+def test_settings_is_a_tab_so_its_title_sits_by_the_bell_with_no_way_back(client):
     c, _, _ = client
     page = flat(c.get("/settings").text)
-    assert 'class="top-ic gear" href="/settings" aria-label="Settings" aria-current="page"' in page
-    assert "data-back" in page
+    assert '<a class="tab" href="/settings" aria-current="page">' in page
+    assert "data-back" not in page  # a tab, as Devices and Logs: no Back above the title
+    assert '<div class="devices settings"> <h1>Settings</h1>' in page
     assert NOW  # the fixture's clock
 
 
@@ -352,14 +353,14 @@ def test_a_missing_database_reads_as_an_iphone(client, tmp_path):
     assert prefs.phone_of(replace(cfg, site="elsewhere")) == "iphone"  # no such site
 
 
-def test_settings_is_at_the_desktop_sidebars_foot_and_no_tab_is_lit(client):
+def test_settings_is_at_the_desktop_sidebars_foot_and_the_last_tab(client):
     c, _, _ = client
     p = flat(c.get("/settings").text)
     side = p[p.index('<nav class="side"') : p.index("</nav>")]
     tabs = p[p.index('<nav class="tabbar"') :]
     assert '<a class="nav nav-foot" href="/settings" aria-current="page">' in side
-    assert 'href="/settings"' not in tabs and 'aria-current="page"' not in tabs
-    home = flat(c.get("/").text)
+    assert tabs.rindex('href="/settings"') > tabs.rindex('href="/activity"')  # last of the five
+    home = flat(c.get("/insights").text)
     assert '<a class="nav nav-foot" href="/settings">' in home
 
 

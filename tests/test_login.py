@@ -29,7 +29,7 @@ def sign_in(c, password=PASSWORD, next="/"):
 
 def test_with_no_login_set_the_pages_stay_open(client):
     c, _, _ = client
-    assert c.get("/").status_code == 200 and c.get("/setup/Plug-1").status_code == 200
+    assert c.get("/insights").status_code == 200 and c.get("/setup/Plug-1").status_code == 200
 
 
 def test_a_page_sends_a_stranger_to_sign_in_and_back(locked):
@@ -66,14 +66,14 @@ def test_one_wrong_guess_a_second_for_the_whole_hub(locked, monkeypatch):
     assert r.status_code == 429 and "Wait a second, then try again." in r.text
     clock[0] += 0.6
     assert sign_in(c).status_code == 303
-    assert c.get("/", follow_redirects=False).status_code == 200
+    assert c.get("/insights", follow_redirects=False).status_code == 200
 
 
 def test_a_new_password_signs_everyone_out(locked):
     c, _, _ = locked
     sign_in(c)
     web.app.dependency_overrides[login.login] = lambda: login.Login("new one", frozenset({ME}))
-    assert c.get("/", follow_redirects=False).status_code == 303
+    assert c.get("/insights", follow_redirects=False).status_code == 303
 
 
 def test_sign_out_ends_every_copy_of_the_login(locked):
@@ -82,10 +82,11 @@ def test_sign_out_ends_every_copy_of_the_login(locked):
     c, _, _ = locked
     sign_in(c)
     copy = TestClient(web.app, cookies={login.COOKIE: c.cookies[login.COOKIE]})
-    assert copy.get("/", follow_redirects=False).status_code == 200
+    assert copy.get("/insights", follow_redirects=False).status_code == 200
     c.post("/logout", data={"tok": notify.token(KEY, "logout")})
-    assert copy.get("/", follow_redirects=False).status_code == 303
-    assert sign_in(c).status_code == 303 and c.get("/", follow_redirects=False).status_code == 200
+    assert copy.get("/insights", follow_redirects=False).status_code == 303
+    assert sign_in(c).status_code == 303
+    assert c.get("/insights", follow_redirects=False).status_code == 200
 
 
 def test_a_login_ends_after_30_days(locked):
@@ -93,7 +94,7 @@ def test_a_login_ends_after_30_days(locked):
     sign_in(c)
     later = NOW + timedelta(days=login.DAYS, seconds=1)
     web.app.dependency_overrides[web.clock] = lambda: later
-    assert c.get("/", follow_redirects=False).status_code == 303
+    assert c.get("/insights", follow_redirects=False).status_code == 303
 
 
 @pytest.mark.parametrize(
@@ -102,7 +103,7 @@ def test_a_login_ends_after_30_days(locked):
 def test_a_made_up_or_old_cookie_does_not_sign_in(locked, cookie):
     c, _, _ = locked
     c.cookies.set(login.COOKIE, cookie)
-    assert c.get("/", follow_redirects=False).status_code == 303
+    assert c.get("/insights", follow_redirects=False).status_code == 303
 
 
 @pytest.mark.parametrize("next", ["//evil.example", "https://evil.example", "/\\evil", "setup"])
@@ -124,7 +125,7 @@ def test_the_login_page_says_how_to_get_in(locked):
 def hub(c, user):
     """A request as Tailscale Serve makes it: from the hub itself, with the user's login."""
     return TestClient(web.app, client=("127.0.0.1", 50000)).get(
-        "/", headers={"Tailscale-User-Login": user}, follow_redirects=False
+        "/insights", headers={"Tailscale-User-Login": user}, follow_redirects=False
     )
 
 
@@ -133,7 +134,7 @@ def test_tailscale_lets_in_the_named_user_through_serve_only(locked):
     assert hub(c, ME).status_code == 200
     assert hub(c, ME.upper()).status_code == 200  # logins are not case sensitive
     assert hub(c, "someone@else.com").status_code == 303
-    faked = c.get("/", headers={"Tailscale-User-Login": ME}, follow_redirects=False)
+    faked = c.get("/insights", headers={"Tailscale-User-Login": ME}, follow_redirects=False)
     assert faked.status_code == 303  # the same header from the home network counts for nothing
 
 
@@ -179,3 +180,20 @@ def test_a_request_for_another_name_never_reaches_a_page():
         "Unknown host name. Add it to WATTSITTER_HOSTS in .env.",
     )
     assert TestClient(web.app).get("/health").status_code == 200
+
+
+def test_the_sign_in_page_shows_the_brand_and_says_how_long_it_lasts(locked):
+    c, _, _ = locked
+    page = " ".join(c.get("/login").text.split())
+    assert 'class="signin-page"' in page and '<img src="/static/logo.svg"' in page
+    assert "<h1>Wattsitter</h1>" in page and "Sign in to see your home." in page
+    assert "You stay signed in on this device for 30 days." in page
+    assert '<button class="btn btn-primary signin-go">' in page
+
+
+def test_a_wrong_password_is_said_where_a_screen_reader_hears_it(locked):
+    c, _, _ = locked
+    page = " ".join(sign_in(c, "wrong").text.split())
+    assert '<p class="signin-error" role="alert" id="signin-error">' in page
+    assert "That is not the password." in page
+    assert 'aria-invalid="true"' in page and 'aria-describedby="signin-error"' in page

@@ -1,12 +1,13 @@
 """The Assistant (5d): answers from tools, and drafts a habit, a timer change or a switch off."""
 
+import re
 from typing import Any
 
 import pytest
 
 from tests.test_review import Script, say, use
-from wattsitter import evals, house, planner, store
-from wattsitter.agents import assistant, review
+from wattsitter import evals, house, planner, store, trace
+from wattsitter.agents import assistant, context, review
 from wattsitter.llm import Llm
 
 
@@ -33,20 +34,35 @@ def raw(action, device="LG TV", **kw: Any) -> dict[str, Any]:
 FRIDAY = raw("habit", days=["Friday"], start="19:00", end="01:00", text="Late TV on Fridays")
 
 
-def test_the_brief_names_each_device_and_what_may_change(house_):
-    _, t = house_
-    b = assistant.brief(t)
-    assert b.startswith("Now: Sun 15 Nov 2026 02:30 (this week began Monday 09 Nov 2026;")
-    assert "\nGoal: November:" in b
-    assert "- LG TV (you can let me change it): timer 1: On at 06:00" in b
-    assert "- Desk 2 (advice only):" in b
+def test_the_brief_is_the_pack_for_the_device_the_owner_means(house_):
+    script = Script(say("It came on at 06:00."))
+    ask(house_, script, "Did the LG TV come on?")
+    first = script.seen[0]["messages"][0]["content"]
+    assert first.startswith("Now: Sun 15 Nov 2026 02:30")
+    assert "- LG TV (living room; LG TV; you can let me change it)" in first
+    assert "About LG TV:\nLG TV: media." in first and "About PeoTV box" not in first
+
+
+def test_the_pack_is_kept_in_the_runs_trace(house_):
+    cfg, t = house_
+    with trace.run(t.base.app, site_id=1, run_id="ask:test", agent="assistant",
+                   cause="your question", now=evals.SUNDAY):  # fmt: skip
+        ask(house_, Script(say("Yes.")), "Is the PeoTV box on?")
+    steps = store.run_traces(t.base.app, site_id=1, run_id="ask:test")[0].steps
+    pack = next(s for s in steps if (s.kind, s.name) == ("tool", "pack"))
+    assert pack.given == "PeoTV box"
+    assert pack.output.startswith("the time, the goal, every device, PeoTV box: its details")
 
 
 def test_month_says_the_goal_and_the_plan(house_):
     _, t = house_
     m = assistant.month(t)
     assert m.startswith("November:") and "This week's plan: Three changes." in m
-    assert "- LG TV: Off at 01:00, every day to Off at 23:30, every day (open)" in m
+    assert re.search(
+        r"- Item \d+: LG TV: Off at 01:00, every day to Off at 23:30, every day"
+        r" \(open\)",
+        m,
+    )  # the item's number: plan_talk takes it (T3)
     _, bare = evals.plan_case(evals.PLANS[0], evals.settings())
     assert assistant.month(review.tools_for(bare)).endswith("No plan yet.")
 
@@ -189,7 +205,8 @@ def test_a_plug_never_seen_is_left_out_of_the_brief(house_):
     _, t = house_
     cfg = replace(t.base.cfg, plugs={**t.base.cfg.plugs, "Plug-99": "192.0.2.99"})
     t2 = review.tools_for(replace(t.base, cfg=cfg))
-    assert "Plug-99" not in assistant.brief(t2) and "LG TV" in assistant.brief(t2)
+    text = context.pack(t2, []).text
+    assert "Plug-99" not in text and "LG TV" in text
 
 
 def test_a_long_chat_sends_only_its_latest_messages():
@@ -207,3 +224,11 @@ def test_the_assistant_keeps_only_slow_reads_between_replies(house_):
                         "end": "2026-11-15 02:00"}, 2)  # fmt: skip
     r = ask(house_, Script([look, cost], say("Desk 2 used the most.")))
     assert [a.split()[0] for a, _ in r.reads] == ["usual"]  # what it used changes: read again
+
+
+def test_recall_goes_round_the_loop_and_is_read_again_next_time(house_):
+    """The timeline grows, so recall is never kept between replies, like house_now."""
+    script = Script([use("recall", {"device": "LG TV", "since": ""})], say("Nothing new."))
+    r = ask(house_, script, "What has been noticed about the TV?")
+    assert (r.text, r.tools, r.reads) == ("Nothing new.", ("recall",), ())
+    assert script.seen[1]["messages"][-1]["content"][0]["content"].startswith("Nothing noted")

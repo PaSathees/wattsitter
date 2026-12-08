@@ -78,12 +78,14 @@ def _read_questions(db: sqlite3.Connection, at: datetime, where: str, args: Sequ
 
 
 def notices(db: sqlite3.Connection, *, site_id: int, now: datetime, kind: str | None = None,
+            mac: str | None = None, since: datetime | None = None,
             limit: int = 200) -> list[Notice]:  # fmt: skip
-    """Notices due by now, newest first: all, or one kind."""
+    """Notices due by now, newest first: all, or one kind, one device's, or since a time."""
     sql = f"""{NOTICE} WHERE site_id = ? AND at <= ? AND kind = COALESCE(?, kind)
-              ORDER BY at DESC, id DESC LIMIT ?"""
-    return [_notice(row) for row in db.execute(sql, (site_id, _utc(now),
-                                                      kind, limit))]  # fmt: skip
+              AND (? IS NULL OR plug_mac = ?) AND at >= ? ORDER BY at DESC, id DESC LIMIT ?"""
+    after = _utc(since) if since else ""
+    return [_notice(row) for row in db.execute(sql, (site_id, _utc(now), kind, mac, mac,
+                                                      after, limit))]  # fmt: skip
 
 
 def _notice(row: tuple[Any, ...]) -> Notice:

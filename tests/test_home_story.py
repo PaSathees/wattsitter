@@ -8,7 +8,7 @@ from pathlib import Path
 
 from tests.test_activity import call, flat
 from tests.test_app import NOW
-from tests.test_plan_web import ACTION, TALK, heading, plan, tap
+from tests.test_plan_web import ACTION, heading, plan, tap
 from wattsitter import app as web
 from wattsitter import goal, store
 from wattsitter.web import story
@@ -30,7 +30,7 @@ def test_the_gap_line_says_over_or_under_by_the_months_last_day():
 def test_home_reads_the_gap_out_but_shows_it_on_the_bar(home):
     c, db, _, _ = home
     heading(db)
-    p = flat(c.get("/").text)
+    p = flat(c.get("/insights").text)
     gap = "About 3.63 kg over by 30 Nov at this pace."
     assert gap in p.split('class="card summary pane"')[1].split(">")[0]  # the label only (H1)
     assert "Plan: " not in p  # the old count is gone: Next step says it
@@ -39,7 +39,8 @@ def test_home_reads_the_gap_out_but_shows_it_on_the_bar(home):
 def test_what_wattsitter_saved_before_anything_is_done(home):
     c, db, _, _ = home
     call(db, NOW - timedelta(minutes=5), "event:1")  # an AI run is not a saving
-    did = flat(c.get("/").text).split('aria-label="What Wattsitter did"')[1].split("</section>")[0]
+    did = flat(c.get("/insights").text).split('aria-label="What Wattsitter did"')[1]
+    did = did.split("</section>")[0]
     assert "Nothing yet. The Planner suggests fixes each Sunday" in did
     assert "AI check" not in did and "<a " not in did  # H3: statistics, no links
 
@@ -56,55 +57,25 @@ def test_what_wattsitter_saved_adds_up_the_fixes_from_every_plan(home):
     ]
     assert d["who"] == [{"agent": "planner", "n": 2, "what": "fixes", "from": "1 plan",
                          "share": d["saved"][0][0] + " kg"}]  # fmt: skip
-    did = flat(c.get("/").text).split('aria-label="What Wattsitter did"')[1].split("</section>")[0]
+    did = flat(c.get("/insights").text).split('aria-label="What Wattsitter did"')[1]
+    did = did.split("</section>")[0]
     assert '<b class="num">1.03</b><span class="caption">kWh</span>' in did
     assert '<b class="num">2</b><span class="caption">fixes<br>1 plan<br>' in did
     assert 'aria-label="Planner"' in did  # the animal names the agent
 
 
-def test_the_next_step_is_the_open_fix_that_saves_the_most(home):
-    c, db, _, _ = home
-    heading(db)
-    p = flat(c.get("/").text)
-    nxt = p.split('aria-label="Next step"')[1].split("</section>")[0]
-    assert 'action="/plan/2/done"' in nxt and "Done it" in nxt  # the 950 Wh action
-    assert 'action="/plan/2/not_now"' in nxt and "All 3 in Plan" in nxt
-    assert "All 3 open fixes close 0.61 kg of the 3.63 kg gap." in nxt
-    assert 'href="/plan/talk/all">Talk about the gap' in nxt
-
-
-def test_one_fix_left_says_this_fix_and_opens_the_plan(home):
-    c, db, _, _ = home
-    heading(db)
-    tap(c, 2, "done")
-    tap(c, 3, "not_now")
-    nxt = flat(c.get("/").text).split('aria-label="Next step"')[1].split("</section>")[0]
-    assert 'action="/plan/1/' in nxt and "Open the plan" in nxt
-    assert "This fix closes 0.03 kg of the 3.63 kg gap." in nxt
-
-
 def test_no_gap_line_when_on_track_and_no_next_step_without_open_fixes(home):
     c, db, _, _ = home
     heading(db, goal=70.0)  # 63.6 kg against 70: under the goal
-    assert "kg gap" not in c.get("/").text
+    assert "kg gap" not in c.get("/insights").text
     for item in (1, 2, 3):
         tap(c, item, "not_now")
-    assert 'aria-label="Next step"' not in c.get("/").text
+    assert 'aria-label="Next step"' not in c.get("/insights").text
 
 
 def test_no_next_step_before_the_first_plan(client):
     c, _, _ = client
-    assert 'aria-label="Next step"' not in c.get("/").text
-
-
-def test_the_story_comes_first_then_the_housemate(client):
-    c, db, _ = client
-    for status in ("open", "answered"):  # the same order, with or without a question
-        db.execute("UPDATE questions SET status = ?", (status,))
-        db.commit()
-        p = c.get("/").text
-        assert p.index('aria-label="What Wattsitter did"') < p.index('aria-label="Housemate"')
-        assert p.index('aria-label="Housemate"') < p.index('aria-label="Needs you"')
+    assert 'aria-label="Next step"' not in c.get("/insights").text
 
 
 def with_wh(item, wh):
@@ -116,29 +87,4 @@ def test_a_fix_with_no_number_is_not_counted_as_saved(home):
     plan(db, with_wh(ACTION, None), week="2026-11-09")
     store.decide_item(db, item_id=4, status="done", now=NOW)
     assert story.did(db, web.app.dependency_overrides[web.settings](), 1, NOW)["who"] == []
-    assert "Nothing yet." in c.get("/").text
-
-
-def test_a_fix_you_can_do_comes_before_a_bigger_one_to_talk_over(home):
-    c, db, _, _ = home
-    plan(db, with_wh(TALK, 5000), with_wh(ACTION, 100), week="2026-11-09")
-    nxt = flat(c.get("/").text).split('aria-label="Next step"')[1].split("</section>")[0]
-    assert 'action="/plan/5/done"' in nxt and "Talk it over first" not in nxt
-
-
-def test_only_fixes_to_talk_over_link_to_their_chat(home):
-    c, db, _, _ = home
-    plan(db, TALK, week="2026-11-09")
-    nxt = flat(c.get("/").text).split('aria-label="Next step"')[1].split("</section>")[0]
-    assert "Talk it over first: it would have got in the way on some days." in nxt
-    assert 'href="/plan/talk/4" aria-label="Talk it over"' in nxt
-    assert 'class="btn btn-primary"' not in nxt
-
-
-def test_a_fix_that_costs_says_so_and_closes_none_of_the_gap(home):
-    c, db, _, _ = home
-    heading(db)
-    plan(db, with_wh(ACTION, -200), week="2026-11-09")
-    nxt = flat(c.get("/").text).split('aria-label="Next step"')[1].split("</section>")[0]
-    assert '<span class="caption">+0.08 kg a month · +LKR' in nxt
-    assert "This fix does not close any of the 3.63 kg gap." in nxt
+    assert "Nothing yet." in c.get("/insights").text

@@ -4,12 +4,11 @@ typing dots, Why? from Home, and the device an Ask chat is about."""
 import json
 import re
 
-from tests.test_app import KEY, NOW, events, speaks
+from tests.test_app import KEY, NOW, events, old_plan_chat, speaks
 from wattsitter import app as web
 from wattsitter import notify, store
 
 TOK = notify.token(KEY, "ask")
-PLAN = notify.token(KEY, "review", "1")
 
 
 def use(name, n, **args):
@@ -37,7 +36,7 @@ def test_an_answer_says_who_checked_what_and_keeps_it_after_a_reload(home):
     done = flat(ask(c, [use("power", 1, device="Desk 2", hours=6),
                         use("power", 2, device="Desk 2", hours=24)],
                     [use("usual", 3, device="Desk 2")], said("Desk 2 is on.")))  # fmt: skip
-    assert 'aria-label="Assistant"' in done and "<b>Assistant</b>" in done
+    assert 'data-who="assistant"' in done and "<b>Wattsitter</b>" in done
     assert "checked 3 things" in done
     assert "its power ×2" in done and "usual week" in done
     assert done.count('href="/activity/runs/ask:1:2"') == 3  # two tool chips and the steps chip
@@ -51,7 +50,7 @@ def test_one_thing_checked_and_none_checked(home):
     c, _, _, _ = home
     assert "checked 1 thing<" in flat(ask(c, [use("usual", 1, device="Desk 2")], said("Ok.")))
     plain = flat(ask(c, said("Hello."), text="Hi"))
-    assert "<b>Assistant</b>" in plain and "checked" not in plain
+    assert "<b>Wattsitter</b>" in plain and "checked" not in plain
 
 
 def test_no_run_links_for_a_run_with_no_calls(home):
@@ -61,6 +60,7 @@ def test_no_run_links_for_a_run_with_no_calls(home):
     store.add_turn(db, chat_id=1, site_id=1, role="agent", text="y", now=NOW, steps=("usual",),
                    run_id="ask:1:9")  # fmt: skip
     page = flat(c.get("/ask").text)
+    page = page[page.index('id="chat"') :]  # the open chat, under the Timeline's feed
     assert "usual week" in page and "/activity/runs/" not in page and "steps ·" not in page
 
 
@@ -68,51 +68,35 @@ def test_the_planner_joins_ask_only_for_the_plan(home):
     c, _, _, _ = home
     joined = flat(ask(c, [use("month", 1)], said("You are over the goal.")))
     assert "joined to check this week" in joined
-    assert 'aria-label="Planner"' in joined and "the month" in joined
+    assert 'data-who="planner"' in joined and "the month" in joined
     plain = flat(ask(c, [use("usual", 2, device="Desk 2")], said("Normal."), text="And now?"))
     assert "Planner joined" not in plain
 
 
-def test_each_chat_shows_its_own_agent(home):
+def test_the_setup_chat_shows_wattsitter(home):
     c, _, _, _ = home
-    ask_page = flat(c.get("/ask").text)
-    assert ask_page.count('aria-label="Assistant"') >= 2  # the header and the greeting
-    plan_page = flat(c.get("/plan/talk/1").text)
-    assert "<b>Planner</b>" in plan_page and "<b>Assistant</b>" not in plan_page
     teach = flat(c.get("/setup/Plug-1").text)
-    assert "<b>Assistant</b>" in teach
+    assert "<b>Wattsitter</b>" in teach
 
 
 def test_the_typing_dots_name_the_agent(home):
     c, _, _, _ = home
     c.get("/ask")
     r = flat(c.post("/ask/say", data={"text": "Hi", "tok": TOK}).text)
-    assert 'aria-busy="true"' in r and "Assistant is typing" in r and 'class="dots"' in r
+    assert 'aria-busy="true"' in r and "Wattsitter is typing" in r and 'class="dots"' in r
     assert "typing" not in r.split('class="bubble agent ')[1][:12]  # not the shared dot rule
-    c.get("/plan/talk/1")
-    r = flat(c.post("/plan/talk/1/say", data={"text": "Hi", "tok": PLAN}).text)
-    assert "Planner is typing" in r
 
 
-def test_the_plan_and_teach_chats_keep_their_steps_and_runs(home):
+def test_the_setup_chat_keeps_its_steps_and_run(home):
     c, db, _, _ = home
-    c.get("/plan/talk/1")
-    c.post("/plan/talk/1/say", data={"text": "Why?", "tok": PLAN})
-    web.app.dependency_overrides[web.stepper] = lambda: speaks(
-        [use("usual", 1, device="Desk 2")], said("Nobody uses it then.")
-    )
-    done = flat(events(c.get(f"/plan/talk/1/reply?tok={PLAN}").text)[-1][1])
-    assert "<b>Planner</b>" in done and "checked 1 thing" in done and "Planner joined" not in done
-    (plan_chat,) = [t for t in store.chat_log(db, chat_id=1) if t.role == "agent" and t.run_id]
-    assert plan_chat.run_id == "review:1:2"
     tok = notify.token(KEY, "setup", "Plug-1")
     c.post("/setup/Plug-1/say", data={"text": "A desk lamp", "tok": tok})
     web.app.dependency_overrides[web.stepper] = lambda: speaks(
         [use("device", 1, device="Desk 2")], said("Which room?")
     )
     done = flat(events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)[-1][1])
-    assert "<b>Assistant</b>" in done and "checked 1 thing" in done and "device info" in done
-    assert store.chat_log(db, chat_id=2)[-1].run_id == "setup:2:2"
+    assert "<b>Wattsitter</b>" in done and "checked 1 thing" in done and "device info" in done
+    assert store.chat_log(db, chat_id=1)[-1].run_id == "setup:1:2"
 
 
 def why(c, question=1, tok=TOK):
@@ -121,18 +105,18 @@ def why(c, question=1, tok=TOK):
 
 def test_why_shows_the_housemates_own_reason_once(home):
     c, db, _, _ = home
-    page = c.get("/").text
+    page = c.get("/timeline").text
     assert 'action="/ask/why/1"' in page and f'value="{TOK}"' in page
     r = why(c)
-    assert (r.status_code, r.headers["location"]) == (303, "/ask")
+    assert (r.status_code, r.headers["location"]) == (303, "/timeline#chat")
     log = store.chat_log(db, chat_id=1)
     assert [t.role for t in log] == ["agent", "owner", "agent"]
     assert log[1].text == "Why did you ask about Desk 2?"
     assert "left on since" in log[2].text and log[2].run_id == "event:1"
     assert store.chat(db, chat_id=1).plug_mac == "AA"  # pyright: ignore[reportOptionalMemberAccess]
     page = flat(c.get("/ask").text)
-    assert 'aria-label="Housemate"' in page and "<b>Housemate</b>" in page
-    assert "About Desk 2" in page
+    assert 'data-who="housemate"' in page and "<b>Housemate</b>" in page
+    assert 'placeholder="Ask about Desk 2"' in page
     why(c)
     assert len(store.chat_log(db, chat_id=1)) == 3  # a second tap writes nothing
 
@@ -161,8 +145,8 @@ def test_an_ask_chat_about_one_device(home):
     c, db, _, _ = home
     assert 'href="/ask?plug=Plug-1"' in c.get("/devices/Plug-1").text
     page = flat(c.get("/ask?plug=Plug-1").text)
-    assert "About Desk 2" in page and 'placeholder="Ask about Desk 2"' in page
-    assert 'href="/ask?plug="' in page  # back to any device
+    assert 'placeholder="Ask about Desk 2"' in page
+    assert 'href="/timeline?plug="' in page  # back to any device
     c.post("/ask/say", data={"text": "Is it on?", "tok": TOK})
     seen = []
 
@@ -172,17 +156,16 @@ def test_an_ask_chat_about_one_device(home):
 
     web.app.dependency_overrides[web.stepper] = lambda: send
     c.get(f"/ask/reply?tok={TOK}")
-    assert "The owner opened this chat about Desk 2" in seen[0]
+    assert "The owner opened this chat about Desk 2" in seen[-1]
     page = flat(c.get("/ask?plug=").text)
-    assert "About Desk 2" not in page and 'placeholder="Ask about any device"' in page
+    assert 'placeholder="Ask Wattsitter"' in page
     assert store.chat(db, chat_id=1).plug_mac == ""  # pyright: ignore[reportOptionalMemberAccess]
     assert c.get("/ask?plug=Plug-99").status_code == 404
 
 
 def test_each_message_bar_has_its_hint_the_mic_and_its_own_class(home):
     c, _, _, _ = home
-    for url, hint in [("/ask", "Ask about any device"), ("/plan/talk/1", "Ask about the plan"),
-                      ("/setup/Plug-1", "Tell it about this device")]:  # fmt: skip
+    for url, hint in [("/ask", "Ask Wattsitter"), ("/setup/Plug-1", "Tell it about this device")]:
         page = c.get(url).text
         assert f'placeholder="{hint}"' in page and 'id="mic"' in page
         assert '<footer class="msgbar">' in page and 'class="wave"' in page
@@ -201,10 +184,13 @@ def test_an_answer_shows_its_bold_and_lists_and_the_owners_text_stays_as_typed(h
 
 def test_the_header_links_the_chats_log_once_a_reply_came(home):
     c, _, _, _ = home
-    fresh = flat(c.get("/ask").text)
+    fresh = flat(c.get("/setup/Plug-1").text)
     assert 'id="chat-log" href="/activity/chats/1" aria-label="This chat\'s log" hidden' in fresh
-    ask(c, said("Desk 2 is on."))
-    page = flat(c.get("/ask").text)
+    tok = notify.token(KEY, "setup", "Plug-1")
+    c.post("/setup/Plug-1/say", data={"text": "A desk lamp", "tok": tok})
+    web.app.dependency_overrides[web.stepper] = lambda: speaks(said("Which room?"))
+    c.get(f"/setup/Plug-1/reply?tok={tok}")
+    page = flat(c.get("/setup/Plug-1").text)
     assert 'id="chat-log" href="/activity/chats/1" aria-label="This chat\'s log">' in page
 
 
@@ -218,7 +204,7 @@ def test_the_chats_log_lists_each_answer_and_adds_them_up(home):
         'href="/activity/runs/ask%3A1%3A2"' in page and 'href="/activity/runs/ask%3A1%3A4"' in page
     )
     assert '<span class="caption">answers</span><b class="num">2</b>' in page
-    assert '<span class="caption">AI calls</span><b class="num">3</b>' in page
+    assert '<span class="caption">AI calls</span><b class="num">5</b>' in page  # 2 focus picks
     assert 'href="/ask" data-back' in page  # back to the chat
 
 
@@ -255,11 +241,26 @@ def test_another_sites_chat_has_no_log_here(home):
     assert c.get(f"/activity/chats/{other}").status_code == 404
 
 
-def test_a_plan_talks_log_goes_back_to_the_talk(home):
+def test_an_old_plan_talks_log_goes_back_to_the_timeline_chat(home):
+    c, db, _, _ = home
+    old = old_plan_chat(db, item_id=1)
+    store.add_turn(db, chat_id=old, site_id=1, role="agent", text="Hi.", now=NOW)
+    assert 'href="/timeline#chat" data-back' in flat(c.get(f"/activity/chats/{old}").text)
+
+
+def test_an_answer_shows_what_i_used_and_keeps_it_after_a_reload(home):
     c, _, _, _ = home
-    c.get("/plan/talk/1")
-    c.post("/plan/talk/1/say", data={"text": "Why?", "tok": PLAN})
-    web.app.dependency_overrides[web.stepper] = lambda: speaks(said("Nobody uses it then."))
-    events(c.get(f"/plan/talk/1/reply?tok={PLAN}").text)
-    assert 'id="chat-log" href="/activity/chats/1"' in flat(c.get("/plan/talk/1").text)
-    assert 'href="/plan/talk/1" data-back' in flat(c.get("/activity/chats/1").text)
+    done = flat(ask(c, said("It is on."), text="Is Desk 2 on?"))
+    used = ('<details class="what-used"><summary class="caption">What I used</summary>'
+            '<p class="caption">the time, the goal, every device, Desk 2: its details,'
+            " Desk 2: 2 things from the last 7 days</p></details>")  # fmt: skip
+    assert used in done and used in flat(c.get("/ask").text)
+    assert used in flat(c.get("/timeline").text)
+
+
+def test_a_reply_with_no_pack_shows_no_what_i_used(home):
+    c, db, _, _ = home
+    c.get("/ask")
+    store.add_turn(db, chat_id=1, site_id=1, role="agent", text="Written by code.", now=NOW,
+                   run_id="ask:1:9")  # fmt: skip
+    assert "What I used" not in c.get("/ask").text

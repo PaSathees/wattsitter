@@ -128,6 +128,16 @@ def add_plan(db: sqlite3.Connection, *, site_id: int, week: str, summary: str,
     return plan
 
 
+def add_item(db: sqlite3.Connection, *, site_id: int, plan_id: int, item: PlanRow) -> int:
+    """One change the owner added to a plan in a chat (T3); it counts in the plan's saving."""
+    with db:
+        cur = db.execute("INSERT INTO plan_items (plan_id, site_id, plug_mac, change, why,"
+                         " saving, ready, was, becomes, wh, draws) VALUES"
+                         " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (plan_id, site_id, *item))  # fmt: skip
+    return cur.lastrowid or 0
+
+
 def latest_plan(db: sqlite3.Connection, *, site_id: int) -> tuple[int, str, str, str] | None:
     """The newest plan as (id, week, summary, created), or None before the first one."""
     sql = """SELECT id, week, summary, created FROM plans WHERE site_id = ?
@@ -151,6 +161,18 @@ def _item(row: tuple[Any, ...]) -> PlanItem:
     i, p, mac, c, why, saving, status, ready, was, becomes, decided, wh, draws = row
     return PlanItem(i, p, mac, c, why, saving, status, bool(ready), was, becomes, decided or "",
                     wh, draws)  # fmt: skip
+
+
+def decided_items(db: sqlite3.Connection, *, site_id: int, mac: str | None = None
+                  ) -> list[tuple[PlanItem, str, bool]]:  # fmt: skip
+    """Items done, said Not now to, or failed: all, or one device's, as (item, the owner's
+    reason, allowed again since, F10). The caller filters by time: decided keeps the offset
+    it was written with."""
+    sql = f"""SELECT {ITEM_FIELDS}, reason, NOT {NOT_ALLOWED} FROM plan_items WHERE site_id = ?
+              AND status IN ('done', 'not_now', 'failed') AND decided IS NOT NULL
+              AND (? IS NULL OR plug_mac = ?) ORDER BY id"""
+    return [(_item(row[:-2]), row[-2], bool(row[-1]))
+            for row in db.execute(sql, (site_id, mac, mac))]  # fmt: skip
 
 
 def plan_items(db: sqlite3.Connection, *, plan_id: int) -> list[PlanItem]:

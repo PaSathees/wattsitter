@@ -65,6 +65,7 @@ class Turn:
     steps: tuple[str, ...] = ()  # the tools the agent used, in order
     run_id: str = ""  # its run; "": code wrote it
     secs: float | None = None  # its run's model time; None: no calls saved, so no links
+    used: str = ""  # what the agent read first, in words: "What I used" (C2); "": none
 
     @property
     def chips(self) -> list[str]:
@@ -81,8 +82,11 @@ class Turn:
 def log(db: Connection, site: int, chat_id: int) -> list[Turn]:
     """A chat's messages with their steps, and the time of each run that has calls."""
     turns = store.chat_log(db, chat_id=chat_id)
-    secs = store.run_seconds(db, site_id=site, run_ids=[t.run_id for t in turns if t.run_id])
-    return [Turn(t.role, t.text, t.steps, t.run_id, secs.get(t.run_id)) for t in turns]
+    runs = [t.run_id for t in turns if t.run_id]
+    secs, used = store.run_seconds(db, site_id=site, run_ids=runs), store.packs(
+        db, site_id=site, run_ids=runs)  # fmt: skip
+    return [Turn(t.role, t.text, t.steps, t.run_id, secs.get(t.run_id), used.get(t.run_id, ""))
+            for t in turns]  # fmt: skip
 
 
 class Run:
@@ -351,7 +355,8 @@ def answer_with(cfg: Config, site: int, chat_id: int, now: datetime, model: Step
         if r.draft or not keep_draft:
             store.set_draft(db, chat_id=chat_id, draft=r.draft.to_json() if r.draft else None)
         secs = store.run_seconds(db, site_id=site, run_ids=[run_id]).get(run_id)
-        run.put(("done", (Turn("agent", r.text, tuple(r.tools), run_id, secs), r.draft)))
+        used = store.packs(db, site_id=site, run_ids=[run_id]).get(run_id, "")
+        run.put(("done", (Turn("agent", r.text, tuple(r.tools), run_id, secs, used), r.draft)))
     except OverBudget as err:
         why = ("This month's model budget is used up." if "month" in str(err)
                else "That reply hit its cost cap. Try a shorter message.")  # fmt: skip

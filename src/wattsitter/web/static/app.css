@@ -20,25 +20,48 @@ main { width: 100%; max-width: 720px; margin: 0 auto; padding: 16px;
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   white-space: nowrap; }
 
-/* The top icons: Logs, Settings and the bell on a phone; only the bell on a desktop, where
-   the sidebar has the rest. Titles leave room for them (--top-icons). */
+/* The bell, top right; Logs and Settings are in the bottom bar or the sidebar. Titles leave
+   room for it (--top-icons). A page with its own top row puts the bell there (.row-ic) and,
+   on a phone, hides its title (.phone-sr): the bottom bar names the page. */
 .side .nav-end { margin-top: auto; }  /* Settings sits at the foot of the sidebar */
 .top-ic { position: absolute; top: max(14px, env(safe-area-inset-top)); z-index: 4;
   width: var(--touch); height: var(--touch); border-radius: 50%; display: flex;
   align-items: center; justify-content: center; color: var(--ink); }
 .top-ic[aria-current="page"] { background: var(--green-tint); color: var(--green); }
-.bell { right: 12px; }
-.gear { right: calc(16px + var(--touch)); }
-.logs { right: calc(20px + 2 * var(--touch)); }
+.top-ic.bell { right: 12px; }
+.row-ic { position: relative; flex: none; margin-left: auto; width: var(--touch); height: var(--touch);
+  border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.row-ic[aria-current="page"] { background: var(--green-tint); color: var(--green); }
 .bell .count { position: absolute; top: 2px; right: 0; min-width: 20px; height: 20px;
   padding: 0 4px; border-radius: 10px; background: var(--forest); color: var(--lime);
   font-size: 13px; line-height: 16px; text-align: center; border: 2px solid var(--ground); }
-:root { --top-icons: 156px; }
-@media (min-width: 768px) {
-  :root { --top-icons: 52px; }
-  .bell { top: 18px; right: 24px; }
-  .gear, .logs { display: none; }
+:root { --top-icons: 52px; }
+@media (min-width: 768px) { .top-ic.bell { top: 18px; right: 24px; } }
+@media (max-width: 767px) {
+  .phone-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    white-space: nowrap; }
 }
+/* An icon row: the Timeline's filters and Insights' tabs. One line, centred (the 44 px bell
+   must not stretch the others), scrolling sideways when too wide, the bell pinned at its end. */
+.icon-row { display: flex; flex-wrap: nowrap; align-items: center; overflow-x: auto;
+  scrollbar-width: none; }
+.icon-row .row-ic { position: sticky; right: 0; background: var(--ground); }
+/* On a phone an icon row shows icons, each a 36 px circle with a 44 px tap area; the chosen
+   one shows its name too */
+@media (max-width: 767px) {
+  .icon-row > a:not(.row-ic) { position: relative; min-height: 36px; padding: 0 12px; }
+  .icon-row > a:not(.row-ic):not([aria-current]) { width: 36px; height: 36px; padding: 0;
+    justify-content: center; }
+  .icon-row > a:not(.row-ic)::after { content: ""; position: absolute; inset: -4px; }
+  .icon-row > a:not([aria-current]) .lbl { position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* Insights' own tabs: Overview, Patterns and the plan, each with its icon */
+.in-tabs { gap: var(--space-1); margin: 0 0 var(--space-3); }
+.in-tabs > a:not(.row-ic) { min-height: 36px; padding: 0 var(--space-3); display: flex; align-items: center; gap: 6px;
+  border-radius: var(--radius-pill); color: var(--ink-muted); font: 600 14px/20px var(--font-sans);
+  text-decoration: none; white-space: nowrap; }
+.in-tabs > a[aria-current="page"]:not(.row-ic) { background: var(--forest); color: var(--on-forest); }
 body.chat-page .top-ic { display: none; }  /* chats have their own bar and menu there */
 main > h1:first-child { padding-right: var(--top-icons); }
 @media (min-width: 768px) { main { padding: 24px 32px 48px; } }
@@ -55,10 +78,22 @@ button { font: 600 14px/20px var(--font-sans); min-height: var(--touch); padding
   align-items: center; justify-content: center; }
 button.primary { background: var(--forest); color: var(--lime); }
 /* Sign in */
-.login { display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
-.login input { font: 400 16px/22px var(--font-sans); min-height: var(--touch); padding: 10px 14px;
+body.signin-page main { min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+  padding: var(--space-6) var(--space-4); }
+.signin { width: 100%; max-width: 380px; display: flex; flex-direction: column; align-items: center;
+  gap: var(--space-2); text-align: center; }
+.signin h1 { margin: 0; font-family: var(--font-display); }
+.signin > .caption { margin: 0; }
+.signin-card { width: 100%; display: flex; flex-direction: column; gap: var(--space-2);
+  margin: var(--space-3) 0; padding: var(--space-6) var(--space-4); text-align: left; }
+.signin-card label { font-weight: 600; }
+.signin-card input { font: 400 16px/22px var(--font-sans); min-height: var(--touch); padding: 10px 14px;
   border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground);
   color: var(--ink); }
+.signin-card input[aria-invalid="true"] { border-color: var(--danger); }
+.signin-card p { margin: 0; }
+.signin-error { display: flex; align-items: center; gap: 6px; color: var(--danger); }
+.signin-go { width: 100%; justify-content: center; margin-top: var(--space-2); }
 
 
 /* Chats, laid out like a phone chat app: a bar on top, the talk in the middle
@@ -125,19 +160,13 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 #mic.listening .stop { display: inline; fill: currentColor; stroke: none; }
 .listening-note { margin: 0 auto 6px; max-width: 720px; color: var(--danger); font-size: 14px; }
 
-/* Home (Minimal, S3b-1): logo on top, banners only when wrong, one summary card, the
-   questions, then the last notes as plain rows */
+/* Insights Overview: banners only when wrong, the summary card, then what is on now. Its
+   title shows on a desktop only (a phone has the tabs). */
 .home { display: flex; flex-direction: column; gap: 14px; }
 .home h1, .home h2 { margin: 0; }
 .home .card { display: flex; margin: 0; border-radius: 20px; }
-.brandline { display: flex; align-items: center; gap: 10px; min-height: var(--touch);
-  padding-right: var(--top-icons); font: 700 24px/30px var(--font-display); letter-spacing: -0.5px;
-  white-space: nowrap; overflow-wrap: normal; }  /* the name never breaks inside the word */
-.brandline img { border-radius: 9px; }
-@media (max-width: 359px) {  /* a 320 px iPhone: 88 px beside the logo and the top icons */
-  .brandline { font-size: 20px; gap: 8px; }
-  .brandline img { width: 28px; height: 28px; border-radius: 8px; }
-}
+.brandline { display: flex; align-items: center; min-height: var(--touch);
+  font: 700 24px/30px var(--font-display); letter-spacing: -0.5px; }
 .grp { margin: 6px 0 0 !important; font: 600 13px/18px var(--font-sans) !important;
   color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .devices .grp, .device-page .grp, .activity .grp, .notify .grp { margin: 4px 0 0 !important; }
@@ -195,7 +224,6 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 /* F10: a note is a tap to open: the whole text, and How it decided for the housemate's own */
 .note > summary { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0;
   }
-.note[open] .clamp1 { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .note .how { display: block; padding: 0 0 10px 32px; color: var(--green); font-weight: 600;
   text-decoration: none; }
 .note .ic { position: relative; display: flex; color: var(--kind, var(--ink-muted)); }
@@ -350,7 +378,6 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 .hrow .main b { font-weight: 600; }
 .hic { width: 36px; height: 36px; flex: none; border-radius: 10px; display: flex; align-items: center;
   justify-content: center; background: var(--kind-tint, var(--surface-sunk)); color: var(--kind, var(--ink-muted)); }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .hchip { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 0 9px;
   border-radius: var(--radius-pill); background: var(--surface-sunk); color: var(--ink-muted);
   font: 500 13px/18px var(--font-sans); }
@@ -560,21 +587,25 @@ pre.code .n, pre.code .b { color: var(--code-num); }
 .plan .btn, .change-card .btn { margin: 0; }
 .plan .card.done-row { flex-direction: row; align-items: center; gap: 12px; padding: 12px 16px; }
 .done-row .ic { width: 36px; height: 36px; }
-.talk-all { align-self: stretch; color: var(--green); background: var(--surface); }
 
 /* chats (S5): the agent's line, a chip per tool it used, typing dots, the mic's wave */
 footer.msgbar { flex: none; }  /* never stretched: Home's .say is another thing */
-.chat .by { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px;
-  color: var(--ink-muted); }
-.chat .by b { color: var(--ink); }
-.chat .by .agent { flex: none; }
-.chat .by .step:not(:empty)::before { content: "· "; }
-.chat .chips { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 28px; }
+/* A chat message, laid out like a Timeline post: the picture, then the name line and words */
+.turn { display: flex; gap: var(--space-3); }
+.turn > .agent { flex: none; }
+.turn-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.turn .by { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-height: 32px; margin: 0; }
+.turn .by b { color: var(--ink); }
+.turn .by .step:not(:empty)::before { content: "· "; }
+.turn-body > .bubble { align-self: flex-start; max-width: 100%; border-radius: 4px var(--radius-lg) var(--radius-lg) var(--radius-lg); }
+.turn-body > .bubble.agent { border: 1px solid var(--line); }
+.joined { display: flex; align-items: center; gap: 6px; margin: 0 0 0 44px; }
+.joined b { color: var(--ink); }
+.chat > .card, .chat > .starters { margin-left: 44px; }  /* under the words, like a post's card */
 .chat .chips .chip { min-height: 32px; background: var(--surface); border: 1px solid var(--line);
   color: var(--ink-muted); font-weight: 400; text-decoration: none; }
 .chat .chips .chip svg { width: 14px; height: 14px; color: var(--green); }
 .chat .chips .chip.run { border-color: var(--green); color: var(--green); font-weight: 600; }
-.chat .by + .bubble, .chat .chips + .bubble { margin-left: 28px; }
 .chat .reply { display: flex; flex-direction: column; gap: 10px; }
 .pending .dots { display: inline-flex; gap: 5px; padding: 7px 0; }
 .pending .dots i { display: block; flex: none; width: 7px; height: 7px; border-radius: 50%;
@@ -839,9 +870,6 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   color: var(--ink-muted); pointer-events: none; white-space: nowrap; }
 .pt-val.today { color: var(--green); }
 
-/* H6: Home shows one line of a note; a tap opens it all, Logs has it in full */
-.clamp1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-
 /* F8: on a desktop the chat bar's icons sit over the 720 px talk column, not at the
    window's edges */
 @media (min-width: 768px) {
@@ -849,13 +877,11 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   footer.msgbar form, .listening-note, .recent { max-width: none; }  /* the whole width too */
 }
 
-/* F11: Home tells the story. The goal says how far over or under; What Wattsitter did and
-   Next step sit under it, then Needs you (first when a question is due) and the notes. */
+/* F11: the Overview tells the story. The goal says how far over or under; What Wattsitter
+   did sits under it. */
 .card.story { display: flex; flex-direction: column; gap: 6px; }
 .story .save { color: var(--green); font-weight: 600; }
 .story b.save { font: 700 22px/28px var(--font-display); }
-.story .fix-line { display: flex; align-items: center; gap: 10px; }
-.story .fix-line .ic { display: flex; color: var(--kind, var(--ink-muted)); }
 .story .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .story .actions form { margin: 0; }
 .story .actions .more { margin-left: auto; padding: 0; }
@@ -887,15 +913,6 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .caption.lines { display: flex; flex-direction: column; gap: 1px; }
 .caption.lines .said { color: var(--ink); }
 
-/* F13 centre: on a phone, a Needs you button (Switch back on, Set up) takes its own line,
-   centred under the text */
-@media (max-width: 560px) {
-  .needs-you .rows .row > form, .needs-you .rows .row > .btn { flex-basis: 100%;
-    display: flex; justify-content: center; margin-left: 0; }
-}
-
-/* N1: Logs beside the gear on a phone (the sidebar's foot on a desktop); each place wears its
-   agent as a small badge on its icon */
 .side .nav-foot { margin-top: 0; }
 
 /* UI review, Home. H1: the part of the bar over the goal is warn coloured, and the goal
@@ -917,10 +934,8 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
   padding: 1.5px; border-radius: 7px; background: var(--ground); }
 
 /* UI review, Home groups: the today chart gets its own full-width line under the watts and
-   the change, at every width (64 x 18 was too small on a phone); each group's head wears its
-   agent */
+   the change, at every width (64 x 18 was too small on a phone) */
 .summary .power-line .spark { order: 9; flex-basis: 100%; width: 100%; height: 56px; }
-.who-head { display: flex; align-items: center; gap: 8px; }
 
 /* UI review: a toast floats over the page, above the tabs on a phone, and fades after a few
    seconds; the page under it never moves */
@@ -984,9 +999,8 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .access .stays-on { display: flex; align-items: center; gap: 6px; color: var(--ink) !important; }
 .access .stays-on .i { color: var(--green); flex: none; }
 
-/* Plan (P1, P2): the goal bar on top as on Home; the plan's bars show where they start;
+/* Plan (P2): the plan's bars show where they start;
    older plans as a list that opens each one to read. */
-.goal-card { display: flex; flex-direction: column; }
 .bar-row.scale { margin-top: -6px; }
 .bar-row.scale > .caption { flex: 1; width: auto; font-size: 12px; }
 .past .row { color: var(--ink); text-decoration: none; }
@@ -1074,3 +1088,67 @@ body.chat-page footer.msgbar { padding-bottom: 8px; }  /* the tab bar below keep
 .activity .row .chip { display: inline-flex; align-items: center; gap: 4px; }
 .activity .row .chip .i { width: 12px; height: 12px; }
 header.topbar .who b:only-child { font-size: 17px; color: var(--ink); }  /* A1: Ask, title alone */
+
+/* Timeline (T1, ADR-014): one scroll, newest last, by day */
+.tl { max-width: 680px; margin: 0 auto; }
+.tl-top { width: 100%; max-width: 712px; margin: 0 auto; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--line); }  /* pinned: only the feed scrolls */
+.tl-title { margin: 0; padding-right: var(--top-icons); font: 700 22px/var(--touch) var(--font-display); letter-spacing: -0.5px; }
+.tl-goal { display: block; color: var(--ink); text-decoration: none; }
+.tl-goal .goal-head .of { font-size: 13px; line-height: 18px; }
+.tl-goal .goal-bar { height: 3px; margin-top: 3px; }
+@media (min-width: 768px) {
+  .tl-top { padding: 18px 32px 10px; }
+  .tl-title { padding-right: 0; }
+}
+.tl-filters { gap: 4px; padding-bottom: 2px; }  /* an icon row: the agents' own pictures, no outline */
+.tl-filters .chip { flex: none; min-height: 36px; padding: 0 12px 0 6px; gap: 6px; font-size: 14px; background: transparent; color: var(--ink); border: 0; text-decoration: none; }
+.tl-filters .chip:first-child { padding: 0 14px; background: var(--surface-sunk); }  /* All: a word, not a picture */
+.tl-filters .chip:hover { background: var(--surface-sunk); }
+.tl-filters .chip[aria-current="true"] { background: var(--forest); color: var(--on-forest); }
+.tl-earlier { display: block; text-align: center; margin: var(--space-4) 0 0; color: var(--green); }
+.tl-day { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-6) 0 var(--space-2); font: 600 13px/18px var(--font-sans); color: var(--ink-muted); }
+.tl-day::before, .tl-day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.tl-post { display: flex; gap: var(--space-3); margin: var(--space-4) 0; }
+.tl-body { flex: 1; min-width: 0; }
+.tl-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 0 0 4px; min-height: 32px; }
+.tl-who b { color: var(--ink); }
+.tl-tag { padding: 0 8px; border-radius: var(--radius-pill); background: var(--surface-sunk); font-size: 12px; line-height: 20px; }
+.tl-links { display: flex; gap: 2px; margin: -4px -6px -4px auto; }
+.tl-act { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; color: var(--ink-muted); transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+.tl-act:hover, .tl-act:focus-visible { background: var(--surface-sunk); color: var(--ink); }
+.tl-act .i { width: 18px; height: 18px; }
+.tl-links .tl-ask { color: var(--green); }
+.tl-links .tl-ask:hover { background: var(--green-tint); color: var(--green); }
+.what-used { margin: 0 0 4px; }
+.what-used summary { cursor: pointer; width: max-content; }
+.what-used p { margin: 2px 0 0; }
+.tl-clear { display: block; text-align: center; margin: var(--space-2) 0 0; color: var(--green); }
+.tl-card { margin: 0; padding: var(--space-3) 14px; border-radius: 4px var(--radius-lg) var(--radius-lg) var(--radius-lg); border: 1px solid var(--line); }
+.tl-card .btn { margin-top: var(--space-3); }
+.tl-alert { background: var(--warn-tint); border-color: transparent; }
+.tl-answer { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.tl-new { background: var(--warn-tint); border-color: var(--warn); }
+.tl-you { width: 32px; height: 32px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--green-tint); color: var(--green); }
+.tl-quiet { margin: var(--space-3) 0 var(--space-3) 44px; }
+.tl-quiet summary { display: flex; align-items: center; gap: 6px; cursor: pointer; min-height: 32px; }
+.tl-quiet ul { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.tl-quiet li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-top: 1px dashed var(--line); }
+.tl-quiet li > span { flex: 1; min-width: 0; }
+.tl-quiet li .tl-act { flex: none; }
+.tl-quiet li b { color: var(--ink); }
+.tl-chat { display: flex; flex-direction: column; gap: 10px; margin: var(--space-4) 0; }
+.tl-chat > .tl-who { margin: 0 0 -6px 44px; }
+.tl-plan { margin-top: var(--space-2); }
+.tl-plan summary { display: flex; align-items: center; gap: var(--space-1); cursor: pointer; }
+.tl-fix { padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.tl-fix p { margin: 0; }
+.tl-fold { margin: var(--space-3) 0 var(--space-3) 44px; }
+.tl-fold summary { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.tl-fold .tl-first { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); }
+.tl-fold .tl-count { flex: none; }
+.tl-fold .tl-chat { margin-left: -44px; }
+.tl-fix .tl-answer { gap: 0; }
+.tl-fix .btn-quiet { padding: 0 var(--space-3); }
+/* A notice opened from the bell or the phone: its post, lit for a moment */
+.tl-post:target .tl-card { animation: lit 2.4s var(--ease-out); }
+@keyframes lit { from { box-shadow: 0 0 0 3px var(--lime); } to { box-shadow: 0 0 0 3px transparent; } }

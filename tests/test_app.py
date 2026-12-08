@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_cli import EXAMPLE
+from tests.test_review import NO_PICK, unscripted_pick
 from wattsitter import app as web
 from wattsitter import config, notify, store
 from wattsitter.house import Card
@@ -22,6 +23,18 @@ from wattsitter.web import chat as webchat
 
 KEY = "s3cret"
 NOW = datetime(2026, 11, 2, 1, 30, tzinfo=UTC)  # 07:00 in Colombo
+
+
+def old_plan_chat(db, *, plan_id=1, item_id=None, now=NOW):
+    """A plan talk chat as the hub kept them before T3, when plan talk had its own page.
+    Nothing opens one now; the Timeline and Logs still show the old ones."""
+    with db:
+        cur = db.execute("INSERT INTO chats (site_id, kind, created, plan_id, item_id)"
+                         " VALUES (1, 'review', ?, ?, ?)",
+                         (now.astimezone(UTC).isoformat(), plan_id, item_id))  # fmt: skip
+    return cur.lastrowid or 0
+
+
 OFF, OK = Choice("Switch off", "switch_off_now"), Choice("Normal", "save_habit")
 ASK = Decision("ask", "Desk 2 is still on. Switch it off?", (OFF, OK))
 
@@ -59,29 +72,12 @@ def test_health_reports_ok_and_version():
     assert r.json() == {"status": "ok", "version": "0.1.0"}
 
 
-def test_the_inbox_shows_each_due_question_with_its_buttons(client):
-    c, _, _ = client
-    page = " ".join(c.get("/").text.split())  # one space between tags and words
-    assert "<b>Desk 2</b>" in page and "<p>Desk 2 is still on. Switch it off?</p>" in page
-    assert (
-        f'action="/answer/1/2/{notify.token(KEY, 1, 2)}"' in page
-        and ">Normal</span></button>" in page
-    )
-    assert "Desk 1 ran &lt;late&gt;." in page  # notes, escaped
-
-
 def test_the_inbox_shows_a_night_question_only_once_it_is_due(client):
     c, db, _ = client
     later = Decision("ask", "Due tomorrow?", (OFF, OK))
     store.add_question(db, site_id=1, event_id=1, mac="AA", decision=later,
                        send_at=NOW + timedelta(days=1), now=NOW)  # fmt: skip
-    assert "Due tomorrow?" not in c.get("/").text
-
-
-def test_the_inbox_with_nothing_open(client):
-    c, db, _ = client
-    store.close_question(db, question_id=1)
-    assert "All quiet" in c.get("/").text
+    assert "Due tomorrow?" not in c.get("/insights").text
 
 
 def test_a_tap_answers_and_says_what_it_did(client):
@@ -123,12 +119,12 @@ def test_a_night_tap_needs_its_own_token_and_an_open_night(client):
 def test_without_wattsitter_secret_the_data_folder_makes_one(client, monkeypatch):
     c, db, _ = client
     monkeypatch.delenv("WATTSITTER_SECRET")
-    page = c.get("/").text
+    page = c.get("/timeline").text
     made = Path(db.execute("PRAGMA database_list").fetchone()[2]).parent / "secret"
     key = made.read_text()
     assert len(key) == 64 and oct(made.stat().st_mode)[-3:] == "600"
     assert f"/answer/1/1/{notify.token(key, 1, 1)}" in page  # and the buttons use it
-    assert c.get("/").text == page  # the same one next time
+    assert c.get("/timeline").text == page  # the same one next time
 
 
 def test_an_echo_ntfy_refused_still_saves_the_answer(client):
@@ -173,17 +169,9 @@ def test_the_tap_test_answers_back(client):
     assert c.post("/ping/forged").status_code == 403
 
 
-def test_the_inbox_lists_devices_with_no_card_yet(client):
-    c, db, _ = client
-    page = c.get("/").text
-    assert 'href="/setup/Plug-1"' in page and "Not set up yet" in page
-    store.save_card(db, site_id=1, mac="AA", card=Card("computer"), now=NOW)
-    assert "Not set up yet" not in c.get("/").text
-
-
 def test_the_pages_load_their_own_css_and_htmx(client):
     c, _, _ = client
-    page = c.get("/").text
+    page = c.get("/insights").text
     assert "/static/app.css" in page and "/static/htmx.min.js" in page and "/static/sse.js" in page
     for f in ("app.css", "htmx.min.js", "sse.js"):
         assert c.get(f"/static/{f}").status_code == 200
@@ -197,6 +185,8 @@ def speaks(*steps):
     left = list(steps)
 
     def send(*, tier, system, messages, tools, on_text=None):
+        if unscripted_pick(tools, left):
+            return NO_PICK, "tool_use", 100, 10
         blocks = left.pop(0)
         for b in blocks:
             if b["type"] == "text" and on_text:
@@ -266,6 +256,7 @@ def test_a_message_is_saved_and_its_reply_streams(chat):
     c, db, tok = chat
     r = c.post("/setup/Plug-1/say", data={"text": "the roof light", "tok": tok})
     assert 'class="bubble owner"' in r.text and "the roof light" in r.text
+    assert '<span class="tl-you">' in r.text and "<b>You</b>" in r.text  # who said it
     assert f'sse-connect="/setup/Plug-1/reply?tok={tok}"' in r.text
     model([[{"type": "tool_use", "id": "t1", "name": "power", "input": {"device": "Desk 2",
                                                                          "hours": 24}},
@@ -308,10 +299,9 @@ def test_a_reload_while_answered_shows_the_answer_without_a_model_call(chat):
     store.add_turn(db, chat_id=1, site_id=1, role="agent", text="Which room?", now=NOW)
     web.app.dependency_overrides[web.stepper] = lambda: None
     ((kind, html),) = events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)
-    assert kind == "done" and html.endswith(
-        '<div class="bubble agent rich" data-say><p>Which room?</p></div>'
-    )
-    assert "<b>Assistant</b>" in html
+    assert kind == "done" and html.startswith('<div class="turn">')
+    assert '<div class="bubble agent rich" data-say><p>Which room?</p></div>' in html
+    assert "<b>Wattsitter</b>" in html
 
 
 @pytest.mark.parametrize(
@@ -481,9 +471,9 @@ def test_the_inbox_shows_the_goal_only_while_it_is_this_months_and_this_goal(cli
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, goal=Goal(4.0))
     kept = goal.Status("2026-11", 3.0, 1.3, 7.0, 3.0, 4.0, "on track", NOW.isoformat())
     store.set_setting(db, site_id=1, key="goal_status", value=kept.to_json())
-    assert 'aria-label="1.3 of 4.0 kg used, heading to 3.0"' in c.get("/").text
+    assert 'aria-label="1.3 of 4.0 kg used, heading to 3.0"' in c.get("/insights").text
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, goal=Goal(3.5))
-    assert 'class="goal-bar"' not in c.get("/").text  # an old goal's status
+    assert 'class="goal-bar"' not in c.get("/insights").text  # an old goal's status
     web.app.dependency_overrides[web.settings] = lambda: replace(cfg, goal=Goal(4.0))
     web.app.dependency_overrides[web.clock] = lambda: NOW + timedelta(days=30)
-    assert 'class="goal-bar"' not in c.get("/").text  # last month's
+    assert 'class="goal-bar"' not in c.get("/insights").text  # last month's

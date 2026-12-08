@@ -29,11 +29,23 @@ def say(text):
     return [{"type": "text", "text": text}]
 
 
+NO_PICK = [{"type": "tool_use", "id": "p0", "name": "pick", "input": {"devices": []}}]
+
+
+def unscripted_pick(tools, left) -> bool:
+    """The Assistant's focus step (agents/context.py), when the test did not script one:
+    a stand-in model answers it with no device, so tests about the answer stay as they are."""
+    names = [t["name"] for t in tools]
+    return names == ["pick"] and not (left and left[0] and left[0][0].get("name") == "pick")
+
+
 class Script:
     def __init__(self, *turns, stop="end_turn"):
         self.turns, self.seen, self.stop = list(turns), [], stop
 
     def __call__(self, *, tier, system, messages, tools, on_text=None):
+        if unscripted_pick(tools, self.turns):
+            return NO_PICK, "tool_use", 100, 10
         self.seen.append({"tier": tier.model, "tools": [t["name"] for t in tools],
                           "messages": list(messages)})  # fmt: skip
         blocks = self.turns.pop(0)

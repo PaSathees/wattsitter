@@ -200,7 +200,7 @@ def test_cost_by_model_and_by_agent_with_its_animal(client):
     agents = page[page.index(">By agent<") : page.index('aria-label="Show"')]
     assert agents.index('aria-label="Planner"') < agents.index('aria-label="Housemate"')
     assert "2 runs · 10.6 s avg" in agents and "$0.008" in agents  # plan + review chat
-    assert agents.count('aria-label="Assistant"') == 1  # ask + teach chat: the parrot
+    assert agents.count('aria-label="Wattsitter"') == 1  # ask + teach chat: the parrot
 
 
 # The run list
@@ -226,7 +226,7 @@ def test_each_row_has_its_animal_title_line_and_chip(client):
     assert "“Why is &lt;Desk 2&gt; on?”" in rows and "Teach chat" in rows and "Review chat" in rows
     assert rows.count("</svg>answered</span>") == 3
     assert "Housemate run" in rows and "</svg>failed</span>" in rows
-    for animal, n in (("Housemate", 2), ("Planner", 2), ("Assistant", 2)):
+    for animal, n in (("Housemate", 2), ("Planner", 2), ("Wattsitter", 2)):
         assert rows.count(f'aria-label="{animal}"') == n
 
 
@@ -421,7 +421,7 @@ def test_the_run_page_of_a_question_and_its_old_style_prompt(client):
     call(db, NOW, "ask:1:0", agent="assistant", prompt={"system": "s", "messages": []},
          output='[{"type": "thinking", "thinking": "hidden"}]')  # fmt: skip
     page = flat(c.get("/activity/runs/ask:1:0").text)
-    assert "Question" in page and 'aria-label="Assistant"' in page
+    assert "Question" in page and 'aria-label="Wattsitter"' in page
     assert "(nothing new)" in page and "(no text)" in page
 
 

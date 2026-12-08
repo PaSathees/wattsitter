@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from wattsitter import config, goal, readings, store
 from wattsitter.config import Config
-from wattsitter.web import fmt, plan
+from wattsitter.web import fmt
 
 
 def gap_line(month: goal.Status) -> str:
@@ -87,30 +87,3 @@ def off_wh(db: Connection, cfg: Config, site: int, since: datetime, now: datetim
 
 def plural(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
-
-
-def next_step(db: Connection, cfg: Config, site: int, key: str,
-              month: goal.Status | None) -> dict[str, Any] | None:  # fmt: skip
-    """The open fix that saves the most, with its buttons (one you can do first, before one
-    to talk over); how many more; and, when the month is over the goal, how much of the gap
-    all the open fixes close."""
-    latest = store.latest_plan(db, site_id=site)
-    found = store.plan_items(db, plan_id=latest[0]) if latest else []
-    items = [i for i in found if i.status == "open"]
-    if not items:
-        return None
-    r = config.rates(cfg)
-    looks = fmt.looks(cfg, db, site)
-    cards = [plan.fix_card(i, looks, key, r) for i in items]
-    card = max(cards, key=lambda c: (c["primary"] is not None, c["kwh"] or 0))
-    closes = ""
-    if month and month.gap_kg > 0 and r.kg is not None:
-        kg = fmt.worth(sum(i.wh or 0 for i in items) / 1000, r).kg or 0.0
-        gap = fmt.kg_words(month.gap_kg)
-        one = len(items) == 1
-        who = "This fix" if one else f"All {len(items)} open fixes"
-        if kg <= 0:
-            closes = f"{who} {'does' if one else 'do'} not close any of the {gap} gap."
-        elif kg < month.gap_kg:
-            closes = f"{who} close{'s' if one else ''} {fmt.kg_words(kg)} of the {gap} gap."
-    return {**card, "more": len(items) - 1, "closes": closes}

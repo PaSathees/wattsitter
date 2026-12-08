@@ -63,6 +63,14 @@ def toast_icon(said: str) -> str:
 
 pages.env.globals["toast_icon"] = toast_icon
 
+
+def who(name: str) -> str:
+    """An agent's name for the owner: the front agent is Wattsitter (ADR-014)."""
+    return "Wattsitter" if name == "assistant" else name.capitalize()
+
+
+pages.env.filters["who"] = who
+
 TOO_LONG = 300  # characters of a message shown in a toast
 
 
@@ -81,6 +89,13 @@ def toast(said: str, sig: str, key: str) -> str:
 def came_from(request: Request) -> str:
     """The page a background (HTMX) tap came from, by its path; "" for a plain form post."""
     return urlparse(request.headers.get("HX-Current-URL", "")).path
+
+
+def back_here(request: Request) -> str:
+    """The Timeline or Insights, when a background tap came from there: it goes back there
+    with a toast. "" from anywhere else."""
+    page = came_from(request)
+    return page if page in ("/insights", "/timeline") else ""
 
 
 def settings() -> Config:

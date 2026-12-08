@@ -1,6 +1,7 @@
-"""Home (was the inbox), Minimal since S3b-1: the logo, banners only when something is
-wrong, the month against the goal as one line and a thin bar, today's power against a usual
-day, what needs the owner, and the last notes with the agent that wrote them.
+"""Insights' Overview (was Home, and before that the inbox): banners only when something
+is wrong, the month against the goal and today's power against a usual day, what Wattsitter
+did, the devices on now, AI this month, and what an agent switched off that can go back on.
+"/" opens the Timeline (ADR-014).
 
 Numbers come from code (goal status, readings); this file only shapes them for the page:
 the bar's widths, the power lines' points, and each device's look (kind colour and icon).
@@ -12,59 +13,53 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
-from wattsitter import actuator, config, jobs, notify, prefs, readings, store
+from wattsitter import actuator, config, notify, prefs, readings, store
 from wattsitter.config import Config
-from wattsitter.owner import Question
 from wattsitter.web import fmt, login, story
-from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, known, pages, toast
+from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, pages, toast
 
 router = APIRouter()
 
 STALE = timedelta(minutes=10)  # no reading for this long: say so on top
 GONE = timedelta(days=1)  # a plug quiet for longer is gone, not stale: no banner
 NOW_FROM = timedelta(minutes=5)  # "watts now" is the newest round this recent
-DOES_ICON = {"switch_off_now": "power", "save_habit": "check", "remind_later": "clock",
-             "nothing": "x"}  # fmt: skip
 ON_FROM = readings.STANDBY_W  # W: with no relay known, this or more is on (as on Devices)
 ON_MAX = 4  # Devices on now lists this many, most W first
-SITE = {"name": "Home", "look": "", "icon": "plan"}  # a note about the whole house
-AGENT = {"agent": "housemate", "code": "hub"}  # who wrote a note, as its animal
-CHIP = {"note": "Noted", "ignore": "Ignored"}  # what the housemate did with an event
 
 
-@router.get("/", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
+@router.get("/", dependencies=[login.Owner])
+def start() -> RedirectResponse:
+    """The Timeline is the first page (ADR-014): every agent's posts, and the chat."""
+    return RedirectResponse("/timeline", status_code=303)
+
+
+@router.get("/insights", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
 def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said: str = "",
          sig: str = "") -> HTMLResponse:  # fmt: skip
-    """Banners, then the story (F11): the goal, what Wattsitter did, the next step; then the
-    open questions that are due, what can be put back, devices still to set up, and the
-    last three notes (newest first). Questions come before the story's last two parts."""
+    """The Overview of Insights: banners, the goal and today, what Wattsitter did, devices on
+    now, AI this month and what can be put back. Questions, notes and the next step are on
+    the Timeline (ADR-014)."""
     db, site = data
     zone = ZoneInfo(cfg.tz)
     macs = store.plug_macs(db, site_id=site)
     cards = {mac: store.load_card(db, mac=mac) for mac in macs.values()}
     devices = {mac: fmt.look(cfg, plug, cards[mac]) for plug, mac in macs.items()}
-    due = [q for q in store.questions(db, site_id=site, status="open") if q.send_at <= now]
     month = fmt.month_status(db, cfg, site, now)
     down = store.ai_down_since(db, site_id=site)
     logger, plugs = stale(cfg, now, zone, macs)
     return pages.TemplateResponse(request, "inbox.html", {
-        "title": "Home", "page": "inbox", "watching": len(macs), "said": toast(said, sig, key),
-        "questions": [question(q, devices, key, zone) for q in due],
-        "notes": (notes := note_rows(db, devices, site, now, zone)[:3]),
-        "notes_title": "Today's notes" if all(n["today"] for n in notes)
-                       else "Notes since yesterday",
-        "unknown": [(plug, devices[mac]["name"]) for plug, mac in macs.items()
-                    if not known(cards[mac])],
+        "title": "Insights", "page": "insights", "watching": len(macs),
+        "said": toast(said, sig, key),
         "undo": agent_offs(db, cfg, key, site, now, zone),
         "month": month and {**fmt.goal_view(month), "line": month.text(tz=cfg.tz),
                             "gap": story.gap_line(month)},
-        "did": story.did(db, cfg, site, now), "next": story.next_step(db, cfg, site, key, month),
+        "did": story.did(db, cfg, site, now),
         "watch_only": store.watch_only(db, site_id=site),
         "until": prefs.watch_only_until(db, site_id=site),
         "down": down and fmt.since(down, now, zone), "stale": logger, "stale_plugs": plugs,
-        "today": today(cfg, now, zone), "ask_tok": notify.token(key, "ask"),
+        "today": today(cfg, now, zone),
         "on_now": on_now(cfg, now, macs, devices, cards),
         "spend": spend(db, cfg, site, now)})  # fmt: skip
 
@@ -102,40 +97,6 @@ def spend(db: Connection, cfg: Config, site: int, now: datetime) -> dict[str, An
     limit = cfg.budget.month_usd
     return {"used": f"${used:.2f}", "limit": f"${limit:.2f}",
             "part": min(100, round(100 * used / limit)) if limit > 0 else 100}  # fmt: skip
-
-
-def note_rows(db: Connection, devices: dict[str, dict[str, str]], site: int, now: datetime,
-              zone: ZoneInfo) -> list[dict[str, Any]]:  # fmt: skip
-    """The last day's notes and ignores, newest first: device look, text, a chip (Noted or
-    Ignored), time, the agent's animal and, for the housemate's own, its run (F10: tap a note
-    to read it all, then See in Logs)."""
-    notes = store.notes_since(db, site_id=site, since=now - jobs.NOTES_SINCE)
-    day = now.astimezone(zone).date()
-
-    def row(at: datetime, mac: str | None, text: str, who: str, ref: str | None, action: str
-            ) -> dict[str, Any]:  # fmt: skip
-        today = at.astimezone(zone).date() == day
-        return {
-            **devices.get(mac or "", SITE),
-            "text": text,
-            "chip": CHIP[action],
-            "agent": AGENT.get(who, "hub"),
-            "today": today,
-            "run": ref if who == "agent" and (ref or "").startswith("event:") else "",
-            "at": fmt.hm(at, zone) if today else f"Yesterday {fmt.hm(at, zone)}",
-        }
-
-    return [row(*n) for n in reversed(notes)]
-
-
-def question(q: Question, devices: dict[str, dict[str, str]], key: str, zone: ZoneInfo
-             ) -> dict[str, Any]:  # fmt: skip
-    """One due question as a card: its device, time, text and a button per choice."""
-    choices = [{"label": c.label, "url": notify.answer_url("", key, q.id, n),
-                "icon": DOES_ICON.get(c.does, "check"), "primary": c.does == "switch_off_now"}
-               for n, c in enumerate(q.decision.choices, 1)]  # fmt: skip
-    return {**devices.get(q.plug_mac, SITE), "text": q.decision.text, "at": fmt.hm(q.send_at, zone),
-            "choices": choices, "why": f"/ask/why/{q.id}"}  # fmt: skip
 
 
 def today(cfg: Config, now: datetime, zone: ZoneInfo) -> dict[str, Any] | None:

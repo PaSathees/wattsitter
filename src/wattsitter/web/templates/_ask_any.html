@@ -1,0 +1,7 @@
+{#- The Timeline chat's draft (T3): Wattsitter's own, or one a helper it handed the message
+    to made: a setup card, or a plan talk change. Each tap goes to {{ base }}/act. -#}
+{% if draft.by == "setup" %}
+{% with name = draft.device, plug = draft.plug, save_url = base ~ "/act", d = draft.draft %}{% with draft = d %}{% include "_draft.html" %}{% endwith %}{% endwith %}
+{% elif draft.by == "review" %}
+{% with d = draft.draft %}{% with draft = d %}{% include "_plan_draft.html" %}{% endwith %}{% endwith %}
+{% else %}{% include "_ask_draft.html" %}{% endif %}

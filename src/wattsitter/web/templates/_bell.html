@@ -1,0 +1,3 @@
+{#- The bell and its unread count. The top right of most pages; a page with a row of tabs or
+    filters at its top puts it at that row's end instead (cls), to save a row on a phone. -#}
+{% macro bell_icon(cls="top-ic") %}<a class="{{ cls }} bell" id="bell" href="/notifications"{% if page == "notifications" %} aria-current="page"{% endif %} aria-label="Notifications{% if bell %}, {{ bell }} unread{% endif %}">{{ icon("bell", "i i-lg") }}{% if bell %}<span class="count num">{{ bell }}</span>{% endif %}</a>{% endmacro %}

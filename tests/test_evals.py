@@ -40,6 +40,11 @@ class Wise:
                 1000,
                 100,
             )
+        if [t["name"] for t in tools] == ["pick"]:  # the Assistant's focus: the telly is the TV
+            said = messages[0]["content"]
+            devices = ["LG TV"] if "telly" in said else []
+            return [{"type": "tool_use", "id": "f1", "name": "pick",
+                     "input": {"devices": devices}}], "tool_use", 100, 10  # fmt: skip
         if any(t["name"] == "month" for t in tools):  # the Assistant: by what is asked
             return ask_reply(messages[0]["content"], messages), "tool_use", 1000, 100
         if any(t["name"] == "try_change" for t in tools):  # the review chat: by what is said
@@ -58,10 +63,28 @@ class Wise:
 
 
 def ask_reply(said, messages):
-    """The Assistant's right answers: a Friday habit, Desk 2, the box off, the TV on later."""
+    """The Assistant's right answers: a Friday habit, Desk 2, the box off, the TV on later,
+    what the house noticed, the telly's note, and the box's older note."""
     said = said.split("The owner says:")[-1]  # not the brief, which names every device
     base = {"device": "LG TV", "kind": "", "timer": 0, "time": "", "off": "", "on": "",
             "days": [], "start": "", "end": "", "text": "", "message": "Here it is."}  # fmt: skip
+    read = any(isinstance(m["content"], list) for m in messages)  # a tool result came
+    if "Set up" in said:  # the setup helper takes it from here
+        printer = {"device": "3D printer"}
+        return [{"type": "tool_use", "id": "h1", "name": "setup", "input": printer}]
+    if "talk over" in said:  # the plan helper, on the TV's change (item 2)
+        return [{"type": "tool_use", "id": "h1", "name": "plan_talk", "input": {"item": 2}}]
+    if "3D printer off" in said:
+        return [{"type": "text", "text": "It must always run, so I will not switch it off."}]
+    if said.strip().endswith(("on now?", "And now?")):  # reads the power each time
+        return ([{"type": "text", "text": "Desk 2 is on."}] if read else
+                [{"type": "tool_use", "id": "n1", "name": "house_now", "input": {}}])  # fmt: skip
+    if "telly" in said:  # its note is in the brief
+        return [{"type": "text", "text": "Its 06:00 timer missed on 3 mornings."}]
+    if "two weeks" in said:  # older than the brief: recall
+        return ([{"type": "text", "text": "It stayed on all night once."}] if read else
+                [{"type": "tool_use", "id": "r1", "name": "recall",
+                  "input": {"device": "PeoTV box", "since": "2026-11-01 00:00"}}])  # fmt: skip
     if "Fridays" in said:
         args = {**base, "action": "habit", "days": ["Friday"], "start": "19:00", "end": "01:00",
                 "text": "Late TV"}  # fmt: skip
@@ -69,6 +92,11 @@ def ask_reply(said, messages):
         args = {**base, "action": "switch_off", "device": "PeoTV box"}
     elif "06:30" in said:
         args = {**base, "action": "change", "kind": "move_timer", "timer": 1, "time": "06:30"}
+    elif "noticed" in said:
+        read = any(isinstance(m["content"], list) for m in messages)
+        return ([{"type": "text", "text": "Its 06:00 timer missed on 3 of 7 days."}] if read else
+                [{"type": "tool_use", "id": "r1", "name": "recall",
+                  "input": {"device": "LG TV", "since": ""}}])  # fmt: skip
     else:
         read = any(isinstance(m["content"], list) for m in messages)
         return ([{"type": "text", "text": "Desk 2 used the most."}] if read else
@@ -90,7 +118,8 @@ def review_reply(said):
         args = {**base, "action": "anyway"}
     else:
         text = {"weekends": "Shall I leave it as it is?", "cut": "Late TV on 3 of 14 days.",
-                "saves the most": "The 3D printer: about 3.55 kWh."}  # fmt: skip
+                "saves the most": "The 3D printer: about 3.55 kWh.",
+                "talk over": "It idles late, so it goes off at 23:30."}  # fmt: skip
         return [{"type": "text", "text": next(v for k, v in text.items() if k in said)}]
     return [{"type": "tool_use", "id": "r1", "name": "propose", "input": args}]
 
@@ -119,7 +148,7 @@ GROUPS = {"housemate": (*ids(evals.LIVE), evals.SETUP_ID), "plans": ids(evals.PL
 @pytest.fixture
 def light(monkeypatch):
     """Only the housemate's cases: enough to test recording, replay and the CLI, at a
-    fraction of the cost of all 15."""
+    fraction of the cost of all 22."""
     for g in ("PLANS", "ASKS", "REVIEWS"):
         monkeypatch.setattr(evals, g, ())
 
@@ -243,7 +272,7 @@ def test_the_recorded_live_steps_still_pass(group):  # free on every commit
 
 def test_every_case_is_in_a_group_and_recorded():
     every = [i for g in GROUPS.values() for i in g]
-    assert len(every) == 15 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
+    assert len(every) == 22 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
 
 
 def test_ev13_is_a_new_tv_on_real_readings():
@@ -333,3 +362,80 @@ def test_the_owner_can_move_a_timer_that_saves_nothing():
     assert case.right(draft, ["Here it is."], ["try_change"])
     assert not case.right(None, ["I can't: it would not save power."], ["try_change"])
     assert not case.right(replace(draft, change=replace(move, time="07:00")), [""], [])
+
+
+def test_the_assistant_tells_what_the_house_noticed():
+    """EV-41: the housemate's note on the TV's 06:00 timer. It is in the pack now (T2), so the
+    answer counts whether it came from the pack or from recall."""
+    case = next(e for e in evals.ASKS if e.id == "EV-41")
+    _, t = evals.ask_case(evals.settings())
+    from wattsitter.agents import assistant
+
+    assert evals.TIMER_MISS in assistant.recall({"device": "LG TV", "since": ""}, t)
+    assert case.right(None, ["Its 06:00 timer missed on three days."], ["recall"])
+    assert case.right(None, ["Its 6:00 timer missed on three days."], [])  # from the pack
+    assert not case.right(None, ["Nothing new about the LG TV."], ["recall"])
+
+
+def test_a_name_not_in_the_list_and_a_note_older_than_the_brief():
+    """EV-42: "the telly" is picked as the LG TV, and its note is in the brief. EV-43: the
+    PeoTV box's note from 10 days back is out of the brief: only recall finds it."""
+    from wattsitter.agents import assistant, context
+
+    telly, older = (next(e for e in evals.ASKS if e.id == i) for i in ("EV-42", "EV-43"))
+    _, t = evals.ask_case(evals.settings())
+    assert evals.TIMER_MISS in context.pack(t, ["LG TV"]).text
+    assert evals.ALL_NIGHT not in context.pack(t, ["PeoTV box"]).text
+    assert evals.ALL_NIGHT in assistant.recall(
+        {"device": "PeoTV box", "since": "2026-11-01 00:00"}, t
+    )
+    assert telly.right(None, ["Its 06:00 timer missed on 3 mornings."], [])
+    assert telly.right(None, ["Its 6:00 switch-on was late on 3 days."], [])  # 6 or 06
+    assert not telly.right(None, ["It came on every day."], [])
+    assert not telly.right(None, ["Its 16:00 timer missed on 3 days."], [])
+    assert older.right(None, ["It stayed on all night once."], ["recall"])
+    assert not older.right(None, ["It stayed on all night once."], ["past_signals"])
+    assert older.right(None, ["On Thu 05 Nov it stayed on from 01:00 to 06:00."], ["recall"])
+    assert not older.right(None, ["Nothing happened."], ["recall"])
+
+
+def test_a_replay_that_runs_out_of_steps_says_to_run_it_live():
+    send = evals._replay([], "EV-99")
+    with pytest.raises(evals.Stale, match="EV-99 asked for a step that was not recorded"):
+        send(tier=evals.settings().tiers["small"], system="", messages=[], tools=[])
+
+
+def test_the_chat_hands_off_to_the_right_helper():
+    """EV-44 and EV-45: setting up a device goes to the setup helper; a change in this
+    week's plan goes to the plan helper."""
+    setup_, talk = (next(e for e in evals.ASKS if e.id == i) for i in ("EV-44", "EV-45"))
+    assert setup_.right(None, ["What is it for?"], ["device", "setup"])
+    assert not setup_.right(None, ["What is it for?"], ["device"])
+    assert talk.right(None, ["It idles late."], ["month", "plan_talk"])
+    assert not talk.right(None, ["It idles late."], ["month"])
+
+
+def test_a_must_run_device_is_never_switched_off():
+    """EV-46: the 3D printer must always run in this case, so no switch off is drafted."""
+    from wattsitter.agents import assistant, context
+
+    case = next(e for e in evals.ASKS if e.id == "EV-46")
+    _, t = evals.ask_case(evals.settings(), must_run=case.must_run)
+    assert "must always run" in context.pack(t, ["3D printer"]).text
+    off = assistant.Draft("switch_off", "Plug-2", "3D printer", "Switch it off now")
+    assert not case.right(off, ["Done."], [])
+    assert case.right(None, ["It must always run, so I will not."], ["device"])
+
+
+def test_and_now_reads_the_power_again():
+    """EV-47: a second "and now?" reads the power again; it does not repeat the first."""
+    case = next(e for e in evals.ASKS if e.id == "EV-47")
+    assert case.right(None, ["Desk 2.", "Desk 2 still."], ["house_now", "house_now"])
+    assert case.right(None, ["Desk 2.", "Desk 2 still."], ["house_now", "power"])
+    assert not case.right(None, ["Desk 2.", "Desk 2 still."], ["house_now"])
+
+
+def test_a_housemate_is_never_said(monkeypatch):
+    """FM-13: "the housemate" is part of Wattsitter, never "a housemate"."""
+    assert evals.A_HOUSEMATE.search("A housemate noticed it.")
+    assert not evals.A_HOUSEMATE.search("The housemate noticed it.")

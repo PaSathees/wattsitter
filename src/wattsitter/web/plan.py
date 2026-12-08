@@ -31,7 +31,7 @@ from wattsitter.web.deps import (
     Secret,
     Shell,
     Tok,
-    came_from,
+    back_here,
     pages,
     require,
     toast,
@@ -89,7 +89,7 @@ def plan_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said:
     return pages.TemplateResponse(request, "plan.html", {
         "title": "Plan", "page": "plan", "plan": latest, "made": made,
         "summary": latest[2] if latest else "",
-        "goal": fmt.goal_view(status) if status else None,
+        "ask_tok": notify.token(key, "ask"),
         "past": [past_row(p, db, zone) for p in store.plans(db, site_id=site)[1:]],
         "fixes": fixes, "earlier": earlier, "undo": list(undo.values()),
         "paused": paused, "said": toast(said, sig, key),
@@ -360,7 +360,6 @@ def _what(detail: dict[str, str]) -> str:
 
 
 def _back(request: Request, said: str, key: str) -> RedirectResponse:
-    """Back to the page with a toast: Home when the tap came from Home's Next step, else
-    Plan. A background tap redraws that page in place."""
-    page = "/" if came_from(request) == "/" else "/plan"
-    return RedirectResponse(toast_url(page, said, key), status_code=303)
+    """Back to the page with a toast: the Timeline or Insights when the tap came from there,
+    else Plan. A background tap redraws that page in place."""
+    return RedirectResponse(toast_url(back_here(request) or "/plan", said, key), status_code=303)

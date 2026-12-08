@@ -16,8 +16,8 @@ COMPONENTS = (WEB / "static" / "components.css").read_text()
 
 def test_logs_have_a_log_icon_not_a_pulse(client):
     c, _, _ = client
-    page = flat(c.get("/").text)
-    top = page.split('<a class="top-ic logs"')[1].split("</a>")[0]
+    page = flat(c.get("/insights").text)
+    top = page.split('<a class="tab" href="/activity"')[1].split("</a>")[0]
     side = page.split('class="nav nav-end"')[1].split("</a>")[0]
     for link in (top, side):
         assert icons.PATHS["log"] in link and icons.PATHS["activity"] not in link
@@ -64,22 +64,6 @@ def test_a_done_timer_move_says_what_and_when_on_their_own_lines(home):
     assert 'aria-label="Undo, until Tue 03 Nov 07:00"' in row  # a screen reader still hears it
 
 
-def test_needs_you_centres_its_button_on_a_phone():
-    phone = CSS.split("/* F13 centre")[1].split("\n}\n")[0]
-    assert "@media (max-width: 560px)" in phone and ".needs-you .rows .row" in phone
-    assert "flex-basis: 100%" in phone and "justify-content: center" in phone
-
-
-def test_the_home_name_never_breaks_inside_the_word():
-    """A 320 px iPhone (Display Zoom) has 88 px beside the logo and the top icons: there the
-    name and logo shrink so "Wattsitter" fits on one line, and it never breaks mid-word."""
-    rule = CSS.split(".brandline {")[1].split("}")[0]
-    assert "white-space: nowrap" in rule and "overflow-wrap: normal" in rule
-    narrow = CSS.split("@media (max-width: 359px)")[1].split("\n}")[0]
-    assert re.search(r"\.brandline \{[^}]*font-size: 20px", narrow)
-    assert re.search(r"\.brandline img \{[^}]*width: 28px; height: 28px", narrow)
-
-
 def test_phone_rows_keep_their_right_side_in_one_piece():
     """At 320 px: a device row keeps one line for the name (watts over the switch), a
     setting's value keeps its lock, and a choice's label never breaks."""
@@ -92,7 +76,7 @@ def test_phone_rows_keep_their_right_side_in_one_piece():
 
 def test_no_text_box_is_under_16_px_so_an_iphone_never_zooms_in():
     """iPhone Safari zooms the page into any box with text under 16 px, and the page jumps."""
-    for box in (".in {", ".settings .input {", ".field {", ".pt-date {", ".login input {",
+    for box in (".in {", ".settings .input {", ".field {", ".pt-date {", ".signin-card input {",
                 "footer.msgbar textarea {"):  # fmt: skip
         rule = (CSS + COMPONENTS).split(box)[1].split("}")[0]
         size = re.search(r"font: \d+ (\d+)px", rule)
@@ -105,3 +89,28 @@ def test_a_chat_holds_still_while_typing_on_a_phone():
     page = CSS.split("body.chat-page {")[1].split("}")[0]
     assert "position: fixed" in page and "top: var(--seen-top, 0)" in page
     assert re.search(r"body\.chat-page\.typing \.tabbar \{[^}]*display: none", CSS)
+
+
+def test_an_icon_only_filter_or_tab_is_a_round_chip_with_a_full_touch_area():
+    """On a phone the Timeline's filters and Insights' tabs show icons, the chosen one with
+    its name too. The bell (44 px) must not stretch them into tall ovals: the row centres
+    them, an icon-only one is a 36 px circle, and its tap area still reaches 44 px."""
+    assert re.search(r"\.icon-row \{[^}]*align-items: center", CSS)
+    phone = CSS.split("/* On a phone an icon row shows icons")[1].split("\n}\n")[0]
+    one = r"\.icon-row > a:not\(\.row-ic\)"
+    assert re.search(one + r":not\(\[aria-current\]\) \{[^}]*width: 36px; height: 36px", phone)
+    assert re.search(one + r"::after \{[^}]*inset: -4px", phone)
+    assert re.search(r"\.icon-row > a:not\(\[aria-current\]\) \.lbl \{[^}]*clip-path", phone)
+
+
+def test_an_icon_row_stays_one_line_so_the_bell_never_drops():
+    """A chosen filter shows its name, so the row grows. It scrolls sideways instead of
+    wrapping, which kept pushing the bell down to a line of its own."""
+    assert CSS.count(".chips {") == 1  # one rule, so a later copy cannot undo nowrap
+    row = re.search(r"\.icon-row \{[^}]*\}", CSS)
+    assert row and "flex-wrap: nowrap" in row.group()
+
+
+def test_the_timeline_filters_are_bare_icons_with_no_outline():
+    chip = re.search(r"\.tl-filters \.chip \{[^}]*\}", CSS)
+    assert chip and "border: 0" in chip.group() and "1px solid" not in chip.group()

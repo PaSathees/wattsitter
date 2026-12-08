@@ -12,10 +12,9 @@ from wattsitter.web import deps, story
 
 WEB = deps.WEB
 
-# Nav (N1): the same five places on a phone and a desktop, each with the agent behind it
+# Nav (ADR-014): five tabs on a phone; three places and a foot on a desktop
 
-TABS = [("/", "Home", "housemate"), ("/plan", "Plan", "planner"), ("/ask/new", "Ask", "assistant"),
-        ("/patterns", "Patterns", "hub"), ("/setup", "Devices", None)]  # fmt: skip
+PLACES = [("/timeline", "Timeline"), ("/insights", "Insights"), ("/setup", "Devices")]
 
 
 def bars(page):
@@ -24,46 +23,41 @@ def bars(page):
     return tabs, side
 
 
-def test_five_places_in_order_each_with_its_agents_badge(client):
+def test_the_sidebar_holds_the_three_places_in_order_with_no_badges(client):
     c, _, _ = client
-    tabs, side = bars(flat(c.get("/").text))
-    for nav, cls in ((tabs, "tab"), (side, "nav")):
-        links = nav.split(f'<a class="{cls}" href="')[1:]
-        assert [x.split('"')[0] for x in links] == [href for href, _, _ in TABS]
-        for link, (_, label, agent) in zip(links, TABS, strict=True):
-            assert link.split("</a>")[0].endswith(label)
-            assert ('class="badge"><svg class="agent"' in link) == (agent is not None), label
-            if agent:  # decoration: the tab's word names the place
-                assert f'aria-hidden="true" data-who="{agent}"' in link
+    tabs, side = bars(flat(c.get("/insights").text))
+    links = side.split('<a class="nav" href="')[1:]
+    assert [x.split('"')[0] for x in links] == [href for href, _ in PLACES]
+    for link, (_, label) in zip(links, PLACES, strict=True):
+        assert link.split("</a>")[0].endswith(label)
+    assert "badge" not in tabs and "badge" not in side  # the word names the place
 
 
-def test_logs_sit_in_the_top_bar_and_at_the_sidebars_foot(client):
+def test_logs_are_the_fourth_tab_and_at_the_sidebars_foot(client):
     c, _, _ = client
-    page = flat(c.get("/").text)
-    assert '<a class="top-ic logs" href="/activity" aria-label="Logs">' in page
-    _, side = bars(page)
+    page = flat(c.get("/insights").text)
+    assert 'class="top-ic logs"' not in page  # not on top any more
+    tabs, side = bars(page)
+    assert tabs.split('<a class="tab" href="')[4].startswith("/activity")
     assert side.split('class="nav nav-end"')[1].count("</a>") == 2  # Logs, then Settings
     assert 'href="/activity">' in side.split('class="nav nav-end"')[1] and "Logs</a>" in side
-    logs = flat(c.get("/activity").text)
-    assert '<a class="top-ic logs" href="/activity" aria-label="Logs" aria-current="page">' in logs
-    tabs, _ = bars(logs)
-    assert "aria-current" not in tabs  # Logs is no tab
+    tabs, _ = bars(flat(c.get("/activity").text))
+    assert '<a class="tab" href="/activity" aria-current="page">' in tabs
 
 
-@pytest.mark.parametrize(("path", "here"), [("/patterns", "/patterns"), ("/settings", None)])
+@pytest.mark.parametrize(("path", "here"), [("/patterns", "/insights"), ("/plan", "/insights"),
+                                             ("/settings", "/settings")])  # fmt: skip
 def test_the_current_place_is_marked_once(client, path, here):
     c, _, _ = client
     tabs, _ = bars(flat(c.get(path).text))
-    if here:
-        assert f'href="{here}" aria-current="page"' in tabs
-    else:
-        assert "aria-current" not in tabs  # Settings is the gear, not a tab
+    assert f'href="{here}" aria-current="page"' in tabs and tabs.count("aria-current") == 1
 
 
-def test_patterns_is_a_place_not_a_card_on_home(client):
+def test_insights_opens_patterns_and_the_plan(client):
     c, _, _ = client
-    page = flat(c.get("/").text)
-    assert page.split("<main>")[1].split("</main>")[0].count('href="/patterns"') == 0
+    page = flat(c.get("/insights").text)
+    tabs = page.split('<nav class="in-tabs icon-row" aria-label="Insights">')[1].split("</nav>")[0]
+    assert 'href="/patterns"' in tabs and 'href="/plan"' in tabs
     assert 'class="back"' not in flat(c.get("/patterns").text)
 
 
@@ -77,7 +71,7 @@ def section(page, label):
 def test_the_goal_bar_carries_the_numbers_and_marks_the_part_over(home):
     c, db, _, _ = home
     plan_t.heading(db)  # 29.7 kg used of 60, heading to 63.6
-    card = flat(c.get("/").text).split('class="card summary pane"')[1].split("</a>")[0]
+    card = flat(c.get("/insights").text).split('class="card summary pane"')[1].split("</a>")[0]
     assert 'class="num big"' not in card and "/ 60.0" not in card  # numbers only on the bar
     assert "kg ·" not in card and "over by" not in card.split('">', 1)[1]  # only "Off track"
     assert '<span class="over" style="left:94.3%;width:5.7%">' in card
@@ -90,7 +84,7 @@ def test_the_goal_bar_carries_the_numbers_and_marks_the_part_over(home):
 def test_no_over_part_under_the_goal(home):
     c, db, _, _ = home
     plan_t.heading(db, goal=70.0)
-    card = flat(c.get("/").text).split('class="card summary pane"')[1].split("</a>")[0]
+    card = flat(c.get("/insights").text).split('class="card summary pane"')[1].split("</a>")[0]
     assert 'class="over"' not in card and "over-at" not in card
 
 
@@ -102,18 +96,17 @@ def test_actions_list_only_an_agents_switch_off_with_who_when_and_an_undo_icon(c
                         action="write", ref=f"plug:Plug-{m}",
                         detail={"does": "switch_off", "why": why})  # fmt: skip
     db.commit()
-    page = flat(c.get("/").text)
+    page = flat(c.get("/insights").text)
     acts = section(page, "Actions")
     assert acts.count('class="btn btn-round btn-secondary" aria-label="Switch ') == 2  # not yours
     assert "Housemate switched it off 06:20" in acts and 'data-who="housemate"' in acts
-    assert "Assistant switched it off 06:30" in acts and 'data-who="assistant"' in acts
+    assert "Wattsitter switched it off 06:30" in acts and 'data-who="assistant"' in acts
     assert "Switch back on</button>" not in acts  # the icon only (UI review)
-    assert page.index('aria-label="Housemate"') < page.index('aria-label="Actions"')
 
 
 def test_no_actions_section_when_nothing_can_be_put_back(client):
     c, _, _ = client
-    assert 'aria-label="Actions"' not in c.get("/").text
+    assert 'aria-label="Actions"' not in c.get("/insights").text
 
 
 def test_an_agents_switch_off_saves_its_watts_while_off_at_most_eight_hours(client):
@@ -163,21 +156,22 @@ def test_a_switch_off_with_no_readings_saves_nothing(client):
 def test_an_answer_on_home_comes_back_to_home_with_a_signed_toast(client):
     c, _, _ = client
     r = c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}", follow_redirects=False,
-               headers={"HX-Request": "true", "HX-Current-URL": "http://hub/"})  # fmt: skip
-    assert r.status_code == 303 and r.headers["location"].startswith("/?said=Saved")
+               headers={"HX-Request": "true", "HX-Current-URL": "http://hub/insights"})  # fmt: skip
+    assert r.status_code == 303 and r.headers["location"].startswith("/insights?said=Saved")
     page = flat(c.get(r.headers["location"]).text)
     assert '<div class="toast float" role="status">' in page and "Saved: " in page
-    forged = flat(c.get("/?said=Hacked&sig=x").text)
+    forged = flat(c.get("/insights?said=Hacked&sig=x").text)
     assert 'class="toast' not in forged  # a link cannot put words on the page
 
 
 def test_a_tap_from_the_phone_still_opens_the_done_page(client):
     c, _, _ = client
     r = c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}", follow_redirects=False)
-    assert r.status_code == 200 and "Back to the inbox" in r.text
+    assert r.status_code == 200 and "Back to the timeline" in r.text
 
 
-CAME = [("http://hub/", "/?said="), ("http://hub/plan", "/plan?said="), (None, "/plan?said=")]
+CAME = [("http://hub/insights", "/insights?said="), ("http://hub/timeline", "/timeline?said="),
+        ("http://hub/plan", "/plan?said="), (None, "/plan?said=")]  # fmt: skip
 
 
 @pytest.mark.parametrize(("came", "back"), CAME)
@@ -193,37 +187,5 @@ def test_home_and_plan_buttons_post_in_the_background_and_redraw_main(client):
     for page in ("inbox.html", "plan.html"):
         text = (WEB / "templates" / page).read_text()
         assert 'hx-target="main" hx-select="main" hx-swap="outerHTML show:none"' in text
-        assert 'hx-select-oob="#bell" hx-push-url="false"' in text and 'hx-boost="true"' in text
-    inbox = (WEB / "templates" / "inbox.html").read_text()
-    assert 'action="{{ q.why }}" hx-boost' not in inbox  # Why? opens a chat: a real page
-
-
-def test_all_quiet_says_what_the_housemate_does(client):
-    c, db, _ = client
-    db.execute("UPDATE questions SET status = 'answered'")
-    db.commit()
-    quiet = flat(c.get("/").text)
-    assert ("Housemate is watching 1 plug. Nothing unusual. It will tell you if something "
-            "comes up.") in quiet  # fmt: skip
-
-
-def test_notes_are_one_line_with_a_chip_and_see_in_logs(client):
-    c, db, _ = client
-    store.add_audit(
-        db,
-        site_id=1,
-        at=NOW - timedelta(minutes=10),
-        actor="agent",
-        action="ignore",
-        ref="event:1",
-        detail={"text": "Normal for a desk."},
-    )
-    store.add_audit(db, site_id=1, at=NOW - timedelta(minutes=5), actor="agent",
-                    action="note", ref="event:1", detail={"text": "Desk on late."})  # fmt: skip
-    notes = section(flat(c.get("/").text), "Today&#39;s notes")
-    assert notes.index("Desk on late.") < notes.index("Normal for a desk.")
-    for chip in ("Noted", "Ignored"):
-        assert f'<span class="chip">{chip}</span>' in notes
-    assert '<span class="main clamp1">' in notes and "clamp2" not in notes
-    assert "See in Logs" in notes and "How it decided" not in notes
-    assert "All activity" not in notes  # H7
+        assert 'hx-push-url="false"' in text and 'hx-boost="true"' in text
+        assert "hx-select-oob" not in text  # the bell sits in main here: the swap redraws it

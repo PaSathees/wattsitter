@@ -23,12 +23,11 @@ HABIT = house.Habit("Late games", "0000010", "20:00", "01:00", "chat")
 
 def test_the_ask_tab_greets_by_code_once(home):
     c, db, _, _ = home
-    page = c.get("/ask").text
-    assert "Ask me about your home&#39;s electricity" in page
-    assert "About your home" not in page and 'hx-post="/ask/say"' in page  # A1: title only
-    assert 'class="tab" href="/ask/new"' in c.get("/plan").text  # on every page
+    page = c.get("/ask").text  # the Timeline, with the chat at its foot (T3)
+    assert 'hx-post="/ask/say"' in page and 'placeholder="Ask Wattsitter"' in page
+    assert "Ask me about your home" not in page  # the greeting is code's: not shown
     c.get("/ask")
-    assert len(store.turns(db, chat_id=1)) == 1
+    assert [r for _, r, _ in store.turns(db, chat_id=1)] == ["agent"]  # greeted once
 
 
 def test_a_question_and_its_streamed_answer(home):
@@ -82,7 +81,7 @@ def test_a_switch_off_has_its_undo_in_the_inbox(home):
     assert ">Switch off</button>" in c.get("/ask").text
     r = tap(c)
     assert "Done: Desk 2 is off. Switch it back on from the inbox for a day." in r.text
-    assert not plug.relay_on and "Switch back on" in c.get("/").text
+    assert not plug.relay_on and "Switch back on" in c.get("/insights").text
 
 
 def test_a_refused_switch_off_says_why(home):

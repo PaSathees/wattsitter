@@ -6,7 +6,7 @@ import json
 from datetime import timedelta
 from pathlib import Path
 
-from tests.test_activity import call, flat
+from tests.test_activity import call
 from tests.test_app import KEY, NOW
 from tests.test_plan_web import heading, page, tap
 from wattsitter import app as web
@@ -14,22 +14,6 @@ from wattsitter import notify, planner, store
 from wattsitter.web import promptview
 
 CSS = (Path(web.__file__).parent / "web" / "static" / "app.css").read_text()
-
-
-def test_a_note_opens_in_full_with_how_it_decided(client):
-    c, db, _ = client
-    at = NOW - timedelta(hours=1)
-    store.add_audit(db, site_id=1, at=at, actor="agent", action="note", ref="event:7",
-                    detail={"text": "Plug-1 ran at midday for a long while."})  # fmt: skip
-    store.add_audit(db, site_id=1, at=at, actor="code", action="note", ref="site",
-                    detail={"text": "The goal moved."})  # fmt: skip
-    p = flat(c.get("/").text)
-    assert p.count('<details class="note') >= 2 and "<summary>" in p
-    mine = p.split("Plug-1 ran at midday")[1].split("</details>")[0]
-    assert 'href="/activity/runs/event%3A7"' in mine and "See in Logs" in mine
-    hub = p.split("The goal moved.")[1].split("</details>")[0]
-    assert "See in Logs" not in hub  # the hub's own notes have no run
-    assert ".note[open] .clamp1 { display: block; -webkit-line-clamp: unset;" in CSS
 
 
 def test_a_runs_prompt_reads_as_labelled_blocks(client):

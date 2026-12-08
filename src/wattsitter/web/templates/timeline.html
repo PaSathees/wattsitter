@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_goal.html" import goal_bar %}
+{% from "_agent.html" import agent %}
+{% from "_fix_actions.html" import fix_actions %}
+{% from "_message.html" import message %}
+{#- T1 (ADR-014): every agent's posts and the owner's, newest last, by day; each post opens
+    its log or the page that acts on it today. T2: the Ask chat at the foot, with one
+    message box, laid out as a chat (only the middle scrolls). -#}
+{% macro act(href, label, name, cls="") %}<a class="tl-act{{ cls }}" href="{{ href }}" aria-label="{{ label }}" title="{{ label }}">{{ icon(name) }}</a>{% endmacro %}
+{% block body_class %}chat-page tl-page{% endblock %}
+{% from "_bell.html" import bell_icon with context %}
+{% block bell %}{% endblock %}{# at the end of the filter row instead #}
+{#- Pinned: only the feed scrolls under the title, the filters and the month's goal -#}
+{% block header %}<header class="tl-top"><h1 class="tl-title phone-sr">Timeline</h1>
+<nav class="tl-filters icon-row" aria-label="Show posts from">
+  <a class="chip" href="/timeline"{% if not who %} aria-current="true"{% endif %}>All</a>
+  {% for key, label in filters.items() %}<a class="chip" href="/timeline?who={{ key }}"{% if who == key %} aria-current="true"{% endif %} title="{{ label }}">{{ agent(key if key != "setup" else "hub", 28, false) }}<span class="lbl">{{ label }}</span></a>{% endfor %}
+  {% if bell is not none %}{{ bell_icon("row-ic") }}{% endif %}
+</nav>
+{% if month %}<a class="tl-goal" href="/plan" aria-label="This month against the goal. Open the plan.">{{ goal_bar(month, short=true) }}</a>{% endif %}
+</header>{% endblock %}
+{% block main %}
+{% from "_toast.html" import toast %}{{ toast(said) }}
+<div class="tl">
+{% if earlier %}<a class="tl-earlier caption" href="/timeline?days={{ earlier }}{% if who %}&amp;who={{ who }}{% endif %}">Earlier</a>{% endif %}
+
+<div class="tl-feed" role="log" aria-label="Timeline">
+{% for day in days %}
+  <h2 class="tl-day">{{ day.title }}</h2>
+  {% for i in day["items"] %}
+  {% if i.type == "quiet" %}
+  <details class="tl-quiet">
+    <summary class="caption">{{ agent("housemate", 20, false) }}{{ i.notes | length }} quiet note{{ "s" if i.notes | length != 1 }} from the housemate</summary>
+    <ul>{% for n in i.notes %}<li class="caption"><span>{{ n.at }} · <b>{{ n.device or "Home" }}</b> · {{ n.text }}</span>{% if n.link %}{{ act(n.link, "Open the log", "log") }}{% endif %}</li>{% endfor %}</ul>
+  </details>
+  {% elif i.type == "chat" %}
+  {% if i.fold %}<details class="tl-fold"><summary class="caption">{{ agent(i.animal, 20, false) }}<span class="tl-first">{{ i.first or "Chat" }}</span><span class="tl-count">{{ i.at }} · {{ i.turns | length }} messages</span></summary>{% endif %}
+  <section class="tl-chat" aria-label="Chat at {{ i.at }}">
+    <p class="tl-who caption">Chat · {{ i.at }}{% if i.device %} · {{ i.device }}{% endif %}{% if i.plan %}<span class="tl-tag">plan talk</span>{% endif %}<span class="tl-links">{{ act(i.link, "Open the log", "log") }}</span></p>
+    {% for role, text, at in i.turns %}
+    {% if role == "owner" %}{% call message("owner", at) %}<div class="bubble owner">{{ text }}</div>{% endcall %}
+    {% else %}{% call message(i.animal, at, name=i.name) %}<div class="bubble agent rich">{{ text | rich }}</div>{% endcall %}{% endif %}
+    {% endfor %}
+  </section>
+  {% if i.fold %}</details>{% endif %}
+  {% else %}
+  <article class="tl-post"{% if i.notice %} id="n-{{ i.notice }}"{% endif %}>
+    {% if i.you %}<span class="tl-you">{{ icon("user") }}</span>{% else %}{{ agent(i.animal, 32, false) }}{% endif %}
+    <div class="tl-body">
+      <p class="tl-who caption"><b>{{ i.name }}</b> {{ i.at }}{% if i.device %} · {{ i.device }}{% endif %}{% if i.says %}<span class="tl-tag">{{ i.says }}</span>{% endif %}<span class="tl-links">{% if i.link %}{{ act(i.link, i.opens, i.icon) }}{% endif %}{% if i.plug %}{{ act("/timeline?plug=" ~ i.plug, "Ask about this", "ask", " tl-ask") }}{% endif %}</span></p>
+      <div class="card tl-card{% if i.kind == "alert" %} tl-alert{% endif %}">{% if i.title %}<b>{{ i.title }}</b><br>{% endif %}{{ i.text }}{% if i.picked %}<br><span class="caption">{{ i.picked }}</span>{% endif %}</div>
+      {% if i.choices %}<div class="actions tl-answer">{% for c in i.choices %}<form method="post" action="{{ c.url }}" hx-boost="true"><button class="btn {{ 'btn-primary' if c.primary else 'btn-secondary' }}">{{ icon(c.icon) }}<span>{{ c.label }}</span></button></form>{% endfor %}
+        <form method="post" action="{{ i.why }}"><input type="hidden" name="tok" value="{{ ask_tok }}"><button class="btn btn-quiet">{{ icon("ask") }}<span>Why?</span></button></form></div>{% endif %}
+      {% if i.fixes %}<details class="tl-plan" open><summary class="caption">{{ icon("plan", "i i-sm") }}{{ i.fixes | length }} to do</summary>
+        {% for f in i.fixes %}<div class="tl-fix"><p><b>{{ f.name }}</b>: {{ f.what }}{% if f.saves %}<br><span class="caption">{{ f.saves }}</span>{% endif %}</p>
+          <div class="actions tl-answer">{{ fix_actions(f, tok, here=true) }}</div></div>{% endfor %}
+      </details>{% endif %}
+    </div>
+  </article>
+  {% endif %}
+  {% endfor %}
+{% else %}
+  <div class="card empty"><span class="caption">Nothing here yet.</span></div>
+{% endfor %}
+{% for plug, name in unknown %}
+  <article class="tl-post">
+    {{ agent("hub", 32, false) }}
+    <div class="tl-body">
+      <p class="tl-who caption"><b>Setup</b> · {{ name }}</p>
+      <div class="card tl-card tl-new">{{ name }} is not set up yet. Tell Wattsitter what is plugged in, so it knows what is normal.
+        <form hx-post="/ask/say" hx-target="#chat" hx-swap="beforeend"><input type="hidden" name="tok" value="{{ tok }}"><input type="hidden" name="text" value="Set up {{ name }}."><button class="btn">Set it up</button></form></div>
+    </div>
+  </article>
+{% endfor %}
+</div>
+<div class="chat" id="chat" role="log" aria-live="polite">
+  {% for t in turns %}{% include "_turn.html" %}{% endfor %}
+  {% if draft %}{% include draft_tpl %}{% endif %}
+  {% if waiting %}{% include "_reply.html" %}{% endif %}
+</div>
+{% if clear %}<a class="tl-clear caption" href="{{ clear }}">Ask about any device</a>{% endif %}
+</div>
+{% endblock %}
+{% block foot %}
+{% include "_msgbar.html" %}
+<script src="/static/chat.js?v={{ v }}" defer></script>
+{% endblock %}

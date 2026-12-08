@@ -110,7 +110,7 @@ def test_opening_the_list_reads_nothing_and_the_bell_matches_the_dots(client):
     page = flat(c.get("/notifications").text)
     assert page.count('class="dot" aria-label="Unread"') == 4
     assert 'aria-label="Notifications, 4 unread"' in page
-    assert 'aria-label="Notifications, 4 unread"' in c.get("/").text
+    assert 'aria-label="Notifications, 4 unread"' in c.get("/insights").text
 
 
 def test_mark_all_read_needs_its_token(client):
@@ -125,16 +125,31 @@ def test_mark_all_read_needs_its_token(client):
     assert "Mark all read" not in page  # nothing left to read
 
 
-def test_the_read_link_marks_read_and_opens_the_item(client):
+def test_the_read_link_marks_read_and_opens_its_post_on_the_timeline(client):
     c, db, _ = client
     plan_and_outage(db)
     (nid,) = store.notice_ids(db, site_id=1, refs=["outage:ai-7"])
     r = c.get(f"/n/{nid}/{notify.token(KEY, 'read', str(nid))}", follow_redirects=False)
-    assert (r.status_code, r.headers["location"]) == (303, "/activity/outages/ai-7")
+    assert (r.status_code, r.headers["location"]) == (303, f"/timeline?days=7#n-{nid}")
     assert store.unread_notices(db, site_id=1, now=NOW) == 3
+    assert f'id="n-{nid}"' in c.get("/timeline").text  # the post it scrolls to
 
 
-def test_a_question_or_several_open_the_list(client):
+def test_an_older_notice_opens_a_timeline_long_enough_to_hold_it(client):
+    c, db, _ = client
+    old = store.add_notice(db, site_id=1, at=NOW - timedelta(days=20), kind="note",
+                           agent="housemate", ref="audit:9", text="Old.", link="/plan")  # fmt: skip
+    r = c.get(f"/n/{old}/{notify.token(KEY, 'read', str(old))}", follow_redirects=False)
+    assert r.headers["location"] == f"/timeline?days=21#n-{old}"
+    older = store.add_notice(
+        db, site_id=1, at=NOW - timedelta(days=90), kind="note",
+        agent="housemate", ref="audit:8", text="Older.", link="/plan",
+    )  # fmt: skip
+    r = c.get(f"/n/{older}/{notify.token(KEY, 'read', str(older))}", follow_redirects=False)
+    assert r.headers["location"] == "/plan"  # past the Timeline's reach: its own page
+
+
+def test_several_open_the_list_and_a_question_opens_its_post(client):
     c, db, _ = client
     ids = ",".join(str(n.id) for n in store.notices(db, site_id=1, now=NOW))
     r = c.get(f"/n/{ids}/{notify.token(KEY, 'read', ids)}", follow_redirects=False)
@@ -142,7 +157,7 @@ def test_a_question_or_several_open_the_list(client):
     assert store.unread_notices(db, site_id=1, now=NOW) == 0
     (q,) = store.notice_ids(db, site_id=1, refs=["question:1"])
     r = c.get(f"/n/{q}/{notify.token(KEY, 'read', str(q))}", follow_redirects=False)
-    assert r.headers["location"] == "/notifications"
+    assert r.headers["location"] == f"/timeline?days=7#n-{q}"  # answered right there
 
 
 @pytest.mark.parametrize("path", ["/n/1/bad", "/n/1,x/{tok}", "/n/99/{tok}"])

@@ -176,7 +176,7 @@ def test_home_lists_devices_on_now_with_most_watts_first(client):
     e.executemany("INSERT INTO readings VALUES (?, ?, ?, ?)",
                   [(t, "Plug-1", 18.0, None), (t, "Plug-2", 0.4, None)])  # fmt: skip
     e.commit()
-    page = flat(c.get("/").text)
+    page = flat(c.get("/insights").text)
     assert "Devices on now" in page and '<b class="num">18 W</b>' in page
     assert "0 W</b>" not in page  # under 1 W is off
     assert 'aria-label="All 2 devices"' in page
@@ -189,7 +189,7 @@ def test_home_shows_ai_spend_against_the_limit(client):
                " (1, 'r', 'housemate', 'm', 'v', 'p', 'o', 1, 1, 0.31, 5, ?)",
                (NOW.isoformat(),))  # fmt: skip
     db.commit()
-    page = flat(c.get("/").text)
+    page = flat(c.get("/insights").text)
     limit = cfg_of().budget.month_usd
     assert f'<b class="num">$0.31</b> of ${limit:.2f}' in page
 

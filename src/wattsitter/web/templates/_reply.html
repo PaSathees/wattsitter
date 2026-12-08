@@ -1,9 +1,9 @@
-{%- from "_agent.html" import agent -%}
+{%- from "_message.html" import message -%}
 {#- The answer on its way: the agent's line with what it is doing now, and typing dots
     until its words arrive. The finished answer replaces it all; aria-busy keeps screen
     readers from reading each piece as it streams. -#}
 <div class="reply" aria-busy="true" hx-ext="sse" sse-connect="{{ base }}/reply?tok={{ tok }}"
      sse-swap="done" hx-swap="outerHTML" sse-close="done">
-  <div class="by">{{ agent(turn_animal, 22) }}<b>{{ turn_animal | capitalize }}</b><span class="step" sse-swap="step" hx-swap="innerHTML"></span></div>
-  <div class="bubble agent pending"><span class="dots"><i></i><i></i><i></i><b class="sr">{{ turn_animal | capitalize }} is typing</b></span><span sse-swap="text" hx-swap="beforeend"></span></div>
+  {% set step %}<span class="step" sse-swap="step" hx-swap="innerHTML"></span>{% endset -%}
+  {% call message(turn_animal, note=step) %}<div class="bubble agent pending"><span class="dots"><i></i><i></i><i></i><b class="sr">{{ turn_animal | who }} is typing</b></span><span sse-swap="text" hx-swap="beforeend"></span></div>{% endcall %}
 </div>

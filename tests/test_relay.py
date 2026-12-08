@@ -161,7 +161,7 @@ def test_home_lists_a_device_on_at_0_w_as_on_now_in_standby(client):
                     now=NOW)  # fmt: skip
     relay_reading(0.0, 1)
     relay_reading(0.0, 0, plug="Plug-2")
-    page = flat(c.get("/").text)
+    page = flat(c.get("/insights").text)
     assert 'href="/devices/Plug-1"' in page and "standby" in page
     assert 'href="/devices/Plug-2"' not in page.split("Devices on now")[1].split("</section>")[0]
 

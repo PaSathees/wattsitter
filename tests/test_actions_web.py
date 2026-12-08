@@ -32,7 +32,7 @@ def live(client, plug, monkeypatch):
     web.app.dependency_overrides[web.settings] = lambda: cfg
     store.set_watch_only(db, site_id=1, on=False, now=NOW)
     plug.relay_on = True
-    c.post("/login", data={"password": "pw", "next": "/"})  # a login is set, so pages ask
+    c.post("/login", data={"password": "pw", "next": "/"}, follow_redirects=False)  # pages ask
     return c, db, said, plug
 
 
@@ -47,7 +47,7 @@ def test_a_tap_switches_off_and_offers_the_undo_on_page_and_phone(live):
     assert [(b.label, b.url) for b in m.buttons] == [
         ("Switch Desk 2 back on", f"http://192.0.2.50:8765{url}")
     ]
-    assert f'action="{url}"' in c.get("/").text  # and in the inbox, for a day
+    assert f'action="{url}"' in c.get("/insights").text  # and in the inbox, for a day
 
 
 def test_undo_switches_it_back_on_once(live):
@@ -59,7 +59,7 @@ def test_undo_switches_it_back_on_once(live):
     r = c.post(url)
     assert (r.status_code, r.json()["detail"]) == (
         409, "It was changed again since, or it is over a day old.")  # fmt: skip
-    assert "Switched off, last day" not in c.get("/").text
+    assert "Switched off, last day" not in c.get("/insights").text
 
 
 def test_an_undo_needs_its_own_token(live):

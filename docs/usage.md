@@ -6,17 +6,17 @@ Set it up first with [setup.md](setup.md). Then you use it in two places: the we
 
 ## The web app
 
-Open `http://<the hub>:8765`. Five tabs:
+Open `http://<the hub>:8765`. Five tabs at the bottom (on a computer, the first three on the left, with Logs and Settings at its foot):
 
 | Tab | What you do there |
 |---|---|
-| Home | See the month against your carbon goal, what needs you, and the next step |
-| Plan | The week's plan to the goal. **Do it**, **Done** or **Not now** on each change. A timer change can be undone for a day |
-| Ask | Ask about your home's electricity. The Assistant answers from the readings and can draft a change. Nothing is done until you tap. Once an answer has come, the log icon at the top opens the chat's log: each answer's run, and what they cost |
-| Devices | Set up each device by chatting. Your **Save** is the only thing that writes its card |
-| Log | Every signal, question, change and AI run, with how it decided |
+| Timeline | What every agent did and what you did, by day, newest last. Answer a question right on its post. The newest plan opens its changes in place: **Do it**, **Not now** or **Talk**. The chat at the foot asks Wattsitter anything: it reads the readings, sets up a device, talks a plan change over, or plans again. Nothing is done until you tap |
+| Insights | Three tabs of its own. **Overview**: the month against your carbon goal, today against a usual day, what Wattsitter did, what is on now. **Patterns**: each device's usual week. **This week's plan**: the changes to the goal; a timer change can be undone for a day |
+| Devices | Each device, in your groups. Set one up from the Timeline chat; your **Save** is the only thing that writes its card |
+| Logs | Every signal, question, change and AI run, with how it decided and what it cost |
+| Settings | Watch-only mode, quiet hours, the phone, and each device's access (none, read or write) |
 
-The gear opens Settings: watch-only mode, quiet hours, the phone, and each device's access (none, read or write).
+The bell at the top opens Notifications. A tap on one opens its post on the Timeline.
 
 **Watch-only mode** is on at first. The agents ask and suggest, but nothing is written to a plug. Turn it off in Settings when you trust what it suggests.
 
@@ -45,8 +45,5 @@ In Docker, run each as `docker compose exec jobs wattsitter ...`. None of them c
 | `wattsitter plan` | Runs the weekly Planner on the house now and shows its plan: each change before and after, its saving, and whether it is ready or only to talk over. Saves nothing (costs about USD 0.02) |
 | `wattsitter learn` | Learns each plug's usual week and standby level now (the jobs do it daily) |
 | `wattsitter policy [Plug-1]` | Every threshold: its value, where it came from, and why |
-| Devices page (`/setup` in the inbox) | Set up each device by chatting: it reads the plug, asks a few questions, shows a card; only your Save writes it. Talk instead of type on https |
-| Plan tab (`/plan`) | The week's plan to the monthly goal: Do it, Done or Not now on each change, a day's undo for timer changes, and a chat to talk each item or the whole plan over |
-| Ask tab (`/ask`) | Ask about the home's electricity; the Assistant answers from the readings and drafts a habit, a timer change or a switch off, done only on your tap |
 | `wattsitter house` | Shows what the system knows about each device: its card, timers and habits, as the agent will read it |
 | `wattsitter house Plug-6 kind=computer room=study` | Changes a device's card. Keys: kind, room (where it is), what, notes, must_run, why.N (why timer N is set) |

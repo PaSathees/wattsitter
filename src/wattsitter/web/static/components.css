@@ -98,9 +98,7 @@ a:hover { color: var(--link-hover); }
 .nav[aria-current="page"] { background: var(--green-tint); color: var(--ink); font-weight: 700; }
 .nav[aria-current="page"] .i { color: var(--green); }
 .pill { position: relative; }
-.badge { position: absolute; right: 1px; bottom: -2px; display: flex; padding: 1px; border-radius: 5px; background: var(--surface); margin-left: auto; min-width: 20px; color: var(--forest); font: 700 12px/18px var(--font-sans); text-align: center; }
 .side .pill { display: flex; }
-.side .badge { right: -6px; bottom: -6px; }
 @media (min-width: 768px) { .tabbar { display: none; } }
 @media (max-width: 767.98px) { .side { display: none; } }
 

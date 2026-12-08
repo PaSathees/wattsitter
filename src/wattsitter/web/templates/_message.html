@@ -1,9 +1,10 @@
 {%- from "_agent.html" import agent -%}
 {#- One chat message, laid out like a Timeline post so a chat lines up with the posts: who
     said it (a person for the owner, the agent's own picture), their name, the time when
-    known, an optional note, then the words the caller gives. -#}
+    known, an optional note, then the words the caller gives. The owner's side is on the
+    right, as in a messages app. -#}
 {%- macro message(who, at="", note="", name="") -%}
-<div class="turn">{% if who == "owner" %}<span class="tl-you">{{ icon("user") }}</span>{% else %}{{ agent(who, 32, false) }}{% endif %}
+<div class="turn{% if who == "owner" %} you{% endif %}">{% if who == "owner" %}<span class="tl-you">{{ icon("user") }}</span>{% else %}{{ agent(who, 32, false) }}{% endif %}
 <div class="turn-body"><p class="by caption"><b>{{ "You" if who == "owner" else name or who | who }}</b>{% if at %} {{ at }}{% endif %}{{ note }}</p>
 {{ caller() }}</div></div>
 {%- endmacro -%}

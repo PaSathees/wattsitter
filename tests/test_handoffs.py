@@ -121,7 +121,7 @@ def test_add_puts_a_change_on_the_plan_as_a_draft(house_):
     d = r.draft
     assert (d.action, d.device, d.was, d.becomes) == ("add", "PeoTV box", "On at 06:00, every day",
                                                       "On at 09:30, every day")  # fmt: skip
-    assert d.wh is not None and d.draws and d.what == f"{d.was} to {d.becomes}"
+    assert d.wh is not None and d.draws and d.what == f"{d.was} → {d.becomes}"
     assert assistant.Draft.from_json(d.to_json()) == d
     app = house_[1].base.app
     app.execute("DELETE FROM plan_items")

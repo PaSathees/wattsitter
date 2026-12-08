@@ -59,6 +59,10 @@
     document.body.classList.remove("typing");
     setTimeout(() => window.scrollTo(0, 0), 100);
   });
+  // A tap on Send or the mic keeps the box in focus. If the focus left first, the tab bar
+  // came back and moved the bar up before the tap ended, so the tap missed the button.
+  form.querySelectorAll("button").forEach((b) =>
+    b.addEventListener("mousedown", (e) => e.preventDefault()));
 
   // While an answer is on its way: Send waits (a second tap would send twice), and if no
   // answer comes in time, say so with a way to load the chat again. Once an answer with a

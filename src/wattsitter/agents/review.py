@@ -20,7 +20,7 @@ from wattsitter.agents import base as loop
 from wattsitter.agents.base import system_word, tool
 from wattsitter.agents.housemate import TOOLS as LOOK_TOOLS
 from wattsitter.agents.planner import PlanTools, week_start
-from wattsitter.devices.base import DAY_SETS, WEEK, describe
+from wattsitter.devices.base import DAY_SETS, WEEK, change_words, describe
 from wattsitter.llm import Llm
 
 VERSION = "review-v2"  # change it with any change to SYSTEM or the tools
@@ -214,7 +214,7 @@ def parse(raw: dict[str, Any], t: PlanTools, scope: Scope) -> Draft:
             raise ValueError(f"keep needs the owner's reason, under {REASON_MAX} characters")
         if term := system_word(reason, [name]):
             raise ValueError(f"{term!r} is a system word; use the owner's words")
-        what = f"{item.was} to {item.becomes}" if item.was else item.becomes
+        what = change_words(item.was, item.becomes)
         return Draft("keep", item.id, plug, name, None, what, "", reason)
     if action == "anyway":
         if item.ready:
@@ -231,7 +231,7 @@ def parse(raw: dict[str, Any], t: PlanTools, scope: Scope) -> Draft:
         raise ValueError("it would have got in the way on some days: use anyway, after the"
                          " owner agrees, or find another time")  # fmt: skip
     before, after = timer_words(t, plug, change)
-    return Draft(action, item.id, plug, name, change, f"{before} to {after}", r.text(),
+    return Draft(action, item.id, plug, name, change, change_words(before, after), r.text(),
                  used=r.used_days, wh=round(r.net_kwh * 1000), after=after,
                  draws=r.draws())  # fmt: skip
 

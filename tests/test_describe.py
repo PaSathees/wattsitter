@@ -1,6 +1,6 @@
 import pytest
 
-from wattsitter.devices.base import Timer, describe
+from wattsitter.devices.base import Timer, change_words, describe
 
 
 def t(action=1, time="07:30", days="1111111", mode=0, repeat=True, window=0, enable=True):
@@ -28,3 +28,13 @@ def t(action=1, time="07:30", days="1111111", mode=0, repeat=True, window=0, ena
 )
 def test_describe(timer, words):
     assert describe(timer) == words
+
+
+def test_a_change_reads_old_then_an_arrow_then_new():
+    assert change_words("Off at 01:00, every day", "Off at 23:30, every day") == (
+        "Off at 01:00, every day → Off at 23:30, every day"
+    )
+    assert change_words("No timer", "Off at 23:00, on at 06:00, every day") == (
+        "No timer → Off at 23:00, on at 06:00, every day"
+    )
+    assert change_words("", "Switch it off at the wall") == "Switch it off at the wall"

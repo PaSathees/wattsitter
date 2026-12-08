@@ -1,6 +1,6 @@
 # ADR-014: One timeline, one front agent, a hybrid context
 
-Status: proposed
+Status: accepted (built T1 to T5, 2026-12-08)
 Date: 2026-12-07
 Serves: FR-17, FR-33, NFR-10, NFR-12
 Amends: ADR-010
@@ -37,7 +37,7 @@ Option 2, built in slices on one branch.
 ## Consequences
 
 - One page to learn. Tabs go from five to three: Timeline, Devices, Insights. Home's charts and Patterns move to Insights. The Plan opens in place in the timeline, not on its own page.
-- Old links (/ask, /plan, chats) redirect to the timeline, so nothing the phone has saved breaks.
+- Old links (/ask, chats) redirect to the timeline, so nothing the phone has saved breaks. "/" opens the timeline; Home is now Insights (/insights). The Plan page stays for its full detail (the month table, Paused, Earlier), opened from the goal bar or Insights; the timeline shows the newest plan's open changes in place.
 - The front agent's prompt grows by one line per specialist tool. Its brief shrinks: the full device list becomes the focus pack plus recall.
 - New evals: the right specialist is called, the right context is used, and a missing fact leads to recall.
 - A cost: the core pack is about 1,000 tokens a turn. Prompt caching keeps the fixed part at about a tenth of the price.

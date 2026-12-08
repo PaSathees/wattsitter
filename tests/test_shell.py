@@ -1,35 +1,29 @@
-"""The shell (Phase 7 S3b-1): five tabs with a pill on the current one, the bell with its
-count, the four agents as animals, and the simple Notifications list."""
+"""The shell (ADR-014): three tabs with a pill on the current one, the bell with its count,
+the four agents as animals, and the simple Notifications list."""
 
 import pytest
 
 from wattsitter.web.deps import pages
 
-TABS = [
-    ("/", "Home"),
-    ("/plan", "Plan"),
-    ("/ask/new", "Ask"),
-    ("/patterns", "Patterns"),
-    ("/setup", "Devices"),
-]  # fmt: skip  (N1, 2026-12-04: Logs moved to the top bar)
+TABS = [("/timeline", "Timeline"), ("/setup", "Devices"), ("/insights", "Insights")]
 
 
 @pytest.mark.parametrize(
     ("path", "here"),
-    [("/", "/"), ("/setup", "/setup"), ("/devices/Plug-1", "/setup"), ("/patterns", "/patterns"),
-     ("/plan", "/plan"), ("/ask", "/ask/new")],
+    [("/timeline", "/timeline"), ("/setup", "/setup"), ("/devices/Plug-1", "/setup"),
+     ("/patterns", "/insights"), ("/plan", "/timeline"), ("/insights", "/insights")],
 )  # fmt: skip
-def test_five_tabs_on_every_page_with_the_current_one_marked(client, path, here):
+def test_three_tabs_on_every_page_with_the_current_one_marked(client, path, here):
     c, _, _ = client
     page = " ".join(c.get(path).text.split())
     bar = page[page.index('<nav class="tabbar"') :]
     bar = bar[: bar.index("</nav>")]
     for href, label in TABS:  # each tab: its pill (the icon) and its word
         assert f'href="{href}"' in bar and '<span class="pill">' in bar and f"{label}</a>" in bar
-    assert bar.count('class="tab"') == 5 and 'class="fab"' not in bar
+    assert bar.count('class="tab"') == 3 and 'class="fab"' not in bar
     side = page[page.index('<nav class="side"') :]
     side = side[: side.index("</nav>")]
-    assert side.count('class="nav"') == 5
+    assert side.count('class="nav"') == 3
     assert page.count('aria-current="page"') == 2  # one in the tab bar, one in the sidebar
     assert page.count(f'href="{here}" aria-current="page"') == 2
 
@@ -43,14 +37,14 @@ def test_the_bell_counts_the_unread_notices(client):
     assert bell in page
     assert '<span class="count num">2</span>' in page  # 1 question + 1 note
     c.get("/notifications")  # opening the list reads nothing (S6b)
-    assert 'aria-label="Notifications, 2 unread"' in c.get("/").text
+    assert 'aria-label="Notifications, 2 unread"' in c.get("/insights").text
 
 
 def test_with_nothing_unread_the_bell_has_no_count(client):
     c, db, _ = client
     db.execute("UPDATE notices SET read = at")
     db.commit()
-    page = c.get("/").text
+    page = c.get("/insights").text
     assert 'aria-label="Notifications"' in page and 'class="count' not in page
 
 

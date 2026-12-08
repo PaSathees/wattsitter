@@ -490,11 +490,16 @@ def _result(call: dict[str, Any], out: str, error: bool) -> dict[str, Any]:
             "is_error": error}  # fmt: skip
 
 
-def save(app: Any, plan_: Plan, *, site_id: int, cfg: Config, now: datetime) -> int | None:
-    """Keep the week's plan. None if the Planner did not finish, or the week has one."""
+def save(app: Any, plan_: Plan, *, site_id: int, cfg: Config, now: datetime,
+         again: bool = False) -> int | None:  # fmt: skip
+    """Keep the week's plan. None if the Planner did not finish, or the week has one.
+    again: the owner asked for a new plan now (T3); it is kept beside the week's first, as
+    "2026-12-07 13:05", which sorts after it, and the older open items expire."""
     if not plan_.done:
         return None
     week = plan_week(now, tz=cfg.tz)
+    if again:
+        week += f" {now.astimezone(ZoneInfo(cfg.tz)):%H:%M}"
     items = [(i.mac, i.change_json(), i.why, i.saving, i.ready, i.before, i.after, i.wh, i.draws)
              for i in plan_.items]  # fmt: skip
     return store.add_plan(app, site_id=site_id, week=week, summary=plan_.summary, items=items,

@@ -105,6 +105,7 @@ from wattsitter.store.plans import (
     SAVING,
     PlanItem,
     PlanRow,
+    add_item,
     add_plan,
     allow_again,
     count_writes,

@@ -23,7 +23,7 @@ def test_a_note_opens_in_full_with_how_it_decided(client):
                     detail={"text": "Plug-1 ran at midday for a long while."})  # fmt: skip
     store.add_audit(db, site_id=1, at=at, actor="code", action="note", ref="site",
                     detail={"text": "The goal moved."})  # fmt: skip
-    p = flat(c.get("/").text)
+    p = flat(c.get("/insights").text)
     assert p.count('<details class="note') >= 2 and "<summary>" in p
     mine = p.split("Plug-1 ran at midday")[1].split("</details>")[0]
     assert 'href="/activity/runs/event%3A7"' in mine and "See in Logs" in mine

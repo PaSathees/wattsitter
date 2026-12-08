@@ -1,7 +1,9 @@
-"""The Ask tab (5d): the Assistant's chat. One running chat for the home. The tab itself
-(/ask/new) starts a fresh one, with starters, and lists the recent ones (F2). The talk
-streams as in the other chats (web/chat.py). A draft is done only by the
-owner's tap: a habit is saved, a timer change and a switch off go through the Actuator.
+"""The Assistant's chat (5d), Wattsitter's one chat since T3: it shows at the foot of the
+Timeline, and /ask goes there. One running chat for the home; /ask/new starts a fresh one.
+The talk streams as in the other chats (web/chat.py). A draft is done only by the owner's
+tap: a habit is saved, a timer change and a switch off go through the Actuator, a change
+can go on the plan, and a helper's draft (a setup card, a plan talk change) does what its
+own chat did.
 
 The chat can be about one device (S5): /ask?plug=X from its page, or Why? on a Home
 question, which also shows the Housemate's own reason, written by code.
@@ -12,16 +14,16 @@ from datetime import datetime, timedelta
 from html import escape
 from sqlite3 import Connection
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
-from wattsitter import actuator, config, notify, store, words
-from wattsitter.agents import assistant
+from wattsitter import actuator, config, house, notify, store, words
+from wattsitter.agents import assistant, setup
 from wattsitter.config import Config
 from wattsitter.llm import StepSend
 from wattsitter.web import chat
+from wattsitter.web import review as plan_talk
 from wattsitter.web.deps import (
     ONE_TAP,
     Cfg,
@@ -34,7 +36,6 @@ from wattsitter.web.deps import (
     Shell,
     Tok,
     from_here,
-    mac_of,
     pages,
     require,
 )
@@ -44,43 +45,27 @@ router = APIRouter(dependencies=[Owner])
 BASE = "/ask"
 
 
-@router.get("/ask", response_class=HTMLResponse, dependencies=[Shell])
-def ask_page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db,
-             plug: str | None = None) -> HTMLResponse:  # fmt: skip
-    """The Assistant's chat: the talk so far and a draft if there is one. ?plug=X makes it
-    about that device; ?plug= about any device again."""
-    db, site = data
-    chat_id, _ = open_chat(db, site, now)
-    if plug is not None and from_here(request):
-        mac = mac_of(cfg, db, site, plug) if plug else None
-        store.set_focus(db, chat_id=chat_id, mac=mac)
-    name = about(cfg, db, site, chat_id)
-    turns = chat.log(db, site, chat_id)
-    fresh = all(t.role == "agent" for t in turns)
-    return pages.TemplateResponse(request, "chat.html", {
-        **chat_view(db, chat_id, key), "title": "Ask", "page": "ask", "name": "Ask",
-        "animal": "assistant", "turns": turns, "waiting": turns[-1].role == "owner",
-        "subtitle": f"About {name}" if name else "",  # A1: plain Ask has its title only
-        "hint": f"Ask about {name}" if name else "Ask about any device",
-        "clear": "/ask?plug=" if name else "", "back": "/", "back_label": "Back",
-        "no_restart": True, "starters": STARTERS if fresh else (),
-        "recent": _recent(cfg, db, site) if fresh else []})  # fmt: skip
+@router.get("/ask", dependencies=[Shell])
+def ask_page(plug: str | None = None) -> RedirectResponse:
+    """Old links (T3): the chat is at the foot of the Timeline; ?plug=X keeps its device."""
+    return RedirectResponse("/timeline" + (f"?plug={plug}" if plug is not None else ""),
+                            status_code=303)  # fmt: skip
 
 
 @router.get("/ask/new", dependencies=[Shell])
 def new(request: Request, now: Now, data: Db) -> RedirectResponse:
-    """The Ask tab: a fresh chat. The open one is closed and listed under Recent if the
-    owner asked something in it. It is kept while a reply runs, or is about to start: the
-    owner's message came in the last REPLY_DUE (its page opens the reply just after)."""
+    """A fresh chat. The open one is closed and shows in the Timeline if the owner asked
+    something in it. It is kept while a reply runs, or is about to start: the owner's
+    message came in the last REPLY_DUE (its page opens the reply just after)."""
     db, site = data
     if not from_here(request):
-        return RedirectResponse(BASE, status_code=303)
+        return RedirectResponse(TIMELINE, status_code=303)
     chat_id, _ = open_chat(db, site, now)
     with chat.RUNS_LOCK:
         asked = any(r == "owner" for _, r, _ in store.turns(db, chat_id=chat_id))
         if not _busy(db, chat_id, now) and asked:
             store.close_chat(db, chat_id=chat_id, status="closed")
-    return RedirectResponse(BASE, status_code=303)
+    return RedirectResponse(TIMELINE, status_code=303)
 
 
 @router.get("/ask/chats/{chat_id}", response_model=None, dependencies=[Shell])
@@ -89,7 +74,7 @@ def past(request: Request, chat_id: int, key: Secret, now: Now, data: Db
     """A past chat, to read back, with Continue this chat. The open one is the Ask tab."""
     db, site = data
     if chat_id == store.open_assistant(db, site_id=site, now=now):
-        return RedirectResponse(BASE, status_code=303)
+        return RedirectResponse(TIMELINE, status_code=303)
     _past_or_404(db, site, chat_id)
     return pages.TemplateResponse(request, "ask_past.html", {
         "title": "Ask", "page": "ask", "turns": chat.log(db, site, chat_id), "chat_id": chat_id,
@@ -107,7 +92,7 @@ def resume(chat_id: int, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectR
     with chat.RUNS_LOCK:
         if not _busy(db, open_id, now):
             store.reopen_assistant(db, site_id=site, chat_id=chat_id)
-    return RedirectResponse(BASE, status_code=303)
+    return RedirectResponse(TIMELINE, status_code=303)
 
 
 def _past_or_404(db: Connection, site: int, chat_id: int) -> None:
@@ -126,14 +111,7 @@ def _busy(db: Connection, chat_id: int, now: datetime) -> bool:
 
 
 REPLY_DUE = timedelta(minutes=2)  # a message this new has its reply about to start
-STARTERS = ("What is on now?", "Which device used most yesterday?", "Am I on track this month?")
-
-
-def _recent(cfg: Config, db: Connection, site: int) -> list[tuple[int, str, str]]:
-    """The recent chats: (id, the day in words, the first question)."""
-    tz = ZoneInfo(cfg.tz)
-    return [(i, datetime.fromisoformat(at).astimezone(tz).strftime("%-d %b"), q)
-            for i, at, q in store.past_assistant(db, site_id=site)]  # fmt: skip
+TIMELINE = "/timeline#chat"
 
 
 @router.post("/ask/say", response_class=HTMLResponse)
@@ -162,23 +140,61 @@ def reply(tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
 
 @router.post("/ask/act", response_class=HTMLResponse)
 def act(tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db, connect: Connect) -> HTMLResponse:
-    """The owner's tap on the draft: save the habit, do the timer change, or switch off."""
+    """The owner's tap on the draft: save the habit, do the timer change, switch off, add
+    to the plan; or a helper's draft: save the card, or do what plan talk drafted."""
     require(key, tok, "ask")
     db, site = data
     with ONE_TAP:
-        chat_id, talk = open_chat(db, site, now)
-        with chat.RUNS_LOCK:
-            if chat_id in chat.RUNS or talk[-1][0] == "owner":  # a reply is due: its draft
-                raise HTTPException(409, "Wait for the reply first.")
-        found = store.chat(db, chat_id=chat_id)
-        if found is None or found.draft is None:
-            raise HTTPException(409, "Nothing to do: no draft in this chat.")
-        d = assistant.Draft.from_json(found.draft)
-        text = _do(db, cfg, site, chat_id, d, now, connect)
+        chat_id, d = _draft_or_409(db, site, now)
+        if isinstance(d, assistant.Handed) and d.by == "setup":
+            mac = store.plug_mac(db, name=d.plug)
+            text = setup.save_card(db, cfg, site_id=site, mac=mac, draft=d.draft,
+                                   chat_id=chat_id, now=now) if mac else (
+                "Not saved: that device is not seen any more.")  # fmt: skip
+        elif isinstance(d, assistant.Handed):
+            text = plan_talk.do(db, cfg, site, chat_id, d.draft, now, connect)
+        else:
+            text = _do(db, cfg, site, chat_id, d, now, connect)
         store.set_draft(db, chat_id=chat_id, draft=None)
         store.clear_reads(db, chat_id=chat_id)  # the house may have changed: read it again
         store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=text, now=now)
     return HTMLResponse(f'<section class="card"><p>{escape(text)}</p></section>')
+
+
+@router.post("/ask/drop", response_class=HTMLResponse)
+def drop(tok: Tok, key: Secret, now: Now, data: Db) -> HTMLResponse:
+    """Keep the old one: the plan talk card goes, and nothing changes."""
+    require(key, tok, "ask")
+    db, site = data
+    with ONE_TAP:
+        chat_id, _ = _draft_or_409(db, site, now)
+        text = "Nothing changed."
+        store.set_draft(db, chat_id=chat_id, draft=None)
+        store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=text, now=now)
+    return HTMLResponse(f'<section class="card"><p>{escape(text)}</p></section>')
+
+
+def _draft_or_409(db: Connection, site: int, now: datetime
+                  ) -> tuple[int, "assistant.Draft | assistant.Handed"]:  # fmt: skip
+    """The open chat and its draft; a 409 while a reply is due (its draft comes with it),
+    or with no draft."""
+    chat_id, talk = open_chat(db, site, now)
+    with chat.RUNS_LOCK:
+        if chat_id in chat.RUNS or talk[-1][0] == "owner":
+            raise HTTPException(409, "Wait for the reply first.")
+    found = store.chat(db, chat_id=chat_id)
+    if found is None or found.draft is None:
+        raise HTTPException(409, "Nothing to do: no draft in this chat.")
+    try:
+        return chat_id, _parse(db, found.draft)
+    except (KeyError, TypeError, ValueError):  # a draft from an older version
+        store.set_draft(db, chat_id=chat_id, draft=None)
+        raise HTTPException(409, "That card is from an older version. Ask again.") from None
+
+
+def _parse(db: Connection, raw: dict[str, Any]) -> "assistant.Draft | assistant.Handed":
+    mac = store.plug_mac(db, name=raw.get("plug", "")) if raw.get("by") == "setup" else None
+    return assistant.handed(raw, store.load_card(db, mac=mac) if mac else house.Card())
 
 
 @router.post("/ask/why/{question_id}")
@@ -208,7 +224,7 @@ def why(question_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now,
             text = f"{saw}So I asked you: {q.decision.text}"
             store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=text, now=now,
                            run_id=run_id)  # fmt: skip
-    return RedirectResponse(BASE, status_code=303)
+    return RedirectResponse(TIMELINE, status_code=303)
 
 
 def _do(db: Connection, cfg: Config, site: int, chat_id: int, d: assistant.Draft,
@@ -227,10 +243,25 @@ def _do(db: Connection, cfg: Config, site: int, chat_id: int, d: assistant.Draft
             "Done") else text  # fmt: skip
     if d.change is None:
         raise HTTPException(409, "Nothing to do: the draft has no change.")
+    if d.action == "add":
+        return _add(db, site, d, now)
     text = actuator.apply(db, cfg, site_id=site, plug=d.plug, change=d.change,
                           why=f"ask:{chat_id}", now=now, connect=connect)  # fmt: skip
     return f"{text} You can put it back on the Plan tab for a day." if text.startswith(
         "Done") else text  # fmt: skip
+
+
+def _add(db: Connection, site: int, d: assistant.Draft, now: datetime) -> str:
+    """The owner's tap on Add to the plan: the change goes on this week's plan, open, to do
+    from there; its saving counts in the plan's."""
+    latest, mac = store.latest_plan(db, site_id=site), store.plug_mac(db, name=d.plug)
+    if latest is None or mac is None or d.change is None:
+        return "Not added: there is no plan, or that device is not seen any more."
+    ready = d.used == 0
+    store.add_item(db, site_id=site, plan_id=latest[0], item=(
+        mac, d.change.to_json(), "You added it in a chat.", d.saving, ready, d.was, d.becomes,
+        d.wh, d.draws))  # fmt: skip
+    return f"Added to this week's plan: {d.device}, {d.what}."
 
 
 def open_chat(db: Connection, site: int, now: datetime) -> tuple[int, list[tuple[str, str]]]:
@@ -253,10 +284,10 @@ def about(cfg: Config, db: Connection, site: int, chat_id: int) -> str:
 def chat_view(db: Connection, chat_id: int, key: str) -> dict[str, Any]:
     found = store.chat(db, chat_id=chat_id)
     try:
-        draft = assistant.Draft.from_json(found.draft) if found and found.draft else None
+        draft = _parse(db, found.draft) if found and found.draft else None
     except (KeyError, TypeError, ValueError):  # a draft from an older version: drop it
         draft = None
-    return {"draft": draft, "draft_tpl": "_ask_draft.html", "tok": notify.token(key, "ask"),
+    return {"draft": draft, "draft_tpl": "_ask_any.html", "tok": notify.token(key, "ask"),
             "base": BASE, "turn_animal": "assistant", "joins": True,
             "log_chat": chat_id}  # fmt: skip
 

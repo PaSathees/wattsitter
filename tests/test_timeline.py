@@ -111,7 +111,7 @@ def test_a_device_no_longer_set_up_is_still_named():
 def test_the_assistant_has_recall_and_reads_it_fresh_each_time():
     assert "recall" in [x["name"] for x in assistant.TOOLS]
     assert assistant.STEPS["recall"] == "looking back at what happened"
-    assert assistant.VERSION == "assistant-v5"
+    assert assistant.VERSION == "assistant-v6"
 
 
 def test_posts_gather_every_source_oldest_first(t):

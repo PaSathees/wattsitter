@@ -12,7 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from wattsitter import actuator, config, jobs, notify, prefs, readings, store
 from wattsitter.config import Config
@@ -34,7 +34,13 @@ AGENT = {"agent": "housemate", "code": "hub"}  # who wrote a note, as its animal
 CHIP = {"note": "Noted", "ignore": "Ignored"}  # what the housemate did with an event
 
 
-@router.get("/", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
+@router.get("/", dependencies=[login.Owner])
+def start() -> RedirectResponse:
+    """The Timeline is the first page (ADR-014): every agent's posts, and the chat."""
+    return RedirectResponse("/timeline", status_code=303)
+
+
+@router.get("/insights", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
 def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said: str = "",
          sig: str = "") -> HTMLResponse:  # fmt: skip
     """Banners, then the story (F11): the goal, what Wattsitter did, the next step; then the
@@ -50,7 +56,8 @@ def home(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, said: str 
     down = store.ai_down_since(db, site_id=site)
     logger, plugs = stale(cfg, now, zone, macs)
     return pages.TemplateResponse(request, "inbox.html", {
-        "title": "Home", "page": "inbox", "watching": len(macs), "said": toast(said, sig, key),
+        "title": "Insights", "page": "insights", "watching": len(macs),
+        "said": toast(said, sig, key),
         "questions": [question(q, devices, key, zone) for q in due],
         "notes": (notes := note_rows(db, devices, site, now, zone)[:3]),
         "notes_title": "Today's notes" if all(n["today"] for n in notes)

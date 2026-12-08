@@ -35,6 +35,7 @@ class Post:
     title: str = ""  # a notice's own title, e.g. "This week's plan: 3 changes"
     turns: tuple[tuple[str, str, datetime], ...] = ()  # a chat's messages: (role, text, when)
     chat_id: int = 0  # a chat's id; 0: not a chat
+    question: int = 0  # a question's id, to answer it here; 0: not a question
 
 
 @dataclass(frozen=True)
@@ -46,8 +47,9 @@ class Entry:
 
 def posts(app: Connection, *, site_id: int, now: datetime, since: datetime) -> list[Post]:
     """Everything from since to now, oldest first."""
-    found = [Post(n.at, n.agent, n.kind, n.mac, n.text, _link(n), title=n.title) for n in
-             store.notices(app, site_id=site_id, now=now, since=since)]  # fmt: skip
+    found = [Post(n.at, n.agent, n.kind, n.mac, n.text, n.link, title=n.title,
+                  question=_asks(n)) for n in store.notices(app, site_id=site_id, now=now,
+                                                            since=since)]  # fmt: skip
     found += [Post(at, "housemate", "quiet", mac, text,
                    f"/activity/runs/{ref}" if (ref or "").startswith("event:") else "")
               for at, mac, text, _who, ref, action in store.notes_since(app, site_id=site_id,
@@ -80,11 +82,9 @@ def _parts(kind: str, turns: list[Said]) -> list[tuple[Said, ...]]:
     return [tuple(p) for p in parts]
 
 
-def _link(n: store.Notice) -> str:
-    """A question opens why it was asked; the rest keep their own link."""
-    if n.kind == "ask" and n.ref.startswith("question:"):
-        return f"/ask/why/{n.ref.removeprefix('question:')}"
-    return n.link
+def _asks(n: store.Notice) -> int:
+    """The question a notice asks, to answer it on the page; 0: none."""
+    return int(n.ref.removeprefix("question:")) if n.kind == "ask" else 0
 
 
 def _decided(app: Connection, site_id: int, now: datetime, since: datetime,

@@ -73,9 +73,9 @@ def test_notes_carry_their_time_and_device(client):
 
 def test_home_has_the_logo_and_name_on_top(client):
     c, _, _ = client
-    page = c.get("/").text
+    page = c.get("/insights").text
     assert '<h1 class="brandline">' in page and 'src="/static/logo.svg"' in page
-    assert "Wattsitter</h1>" in page
+    assert "Insights</h1>" in page
 
 
 def test_the_goal_line_has_its_numbers_from_goal_py_and_a_thin_bar(client):
@@ -83,7 +83,7 @@ def test_the_goal_line_has_its_numbers_from_goal_py_and_a_thin_bar(client):
     cfg = replace(cfg_of(), goal=Goal(5.5))
     web.app.dependency_overrides[web.settings] = lambda: cfg
     store.set_setting(db, site_id=1, key="goal_status", value=STATUS.to_json())
-    page = " ".join(c.get("/").text.split())
+    page = " ".join(c.get("/insights").text.split())
     assert '<b class="num used-at" style="--at:83.3%">5.0</b>' in page  # numbers on the bar
     assert "</svg>5.5</span>" in page and '<b class="num over-at">6.0</b>' in page
     assert '<span class="risk off-track">Off track</span>' in page
@@ -94,7 +94,7 @@ def test_the_goal_line_has_its_numbers_from_goal_py_and_a_thin_bar(client):
 
 def test_without_a_goal_there_is_no_goal_bar(client):
     c, _, _ = client
-    page = c.get("/").text
+    page = c.get("/insights").text
     assert 'class="goal-bar"' not in page
 
 
@@ -103,7 +103,7 @@ def test_todays_power_has_watts_now_a_usual_line_and_the_change(client):
     today = [(NOW - timedelta(minutes=m), "Plug-1", 47.0) for m in range(0, 90)]
     usual = [(t - timedelta(days=d), p, 50.0) for t, p, _ in today for d in (1, 2)]
     add_readings(cfg_of(), today + usual)
-    page = " ".join(c.get("/").text.split())
+    page = " ".join(c.get("/insights").text.split())
     assert '<b class="num">47 W</b> now' in page
     assert 'class="usual"' in page and 'class="line"' in page  # two lines in the small chart
     assert 'class="change down">' in page and "6% below usual so far</span>" in page  # H2: said
@@ -112,13 +112,13 @@ def test_todays_power_has_watts_now_a_usual_line_and_the_change(client):
 def test_with_no_past_days_there_is_no_usual_line(client):
     c, _, _ = client
     add_readings(cfg_of(), [(NOW - timedelta(minutes=m), "Plug-1", 40.0 + m) for m in range(90)])
-    page = c.get("/").text
+    page = c.get("/insights").text
     assert 'class="spark"' in page and 'class="usual"' not in page and "usual</span>" not in page
 
 
 def test_a_question_card_names_its_device_agent_and_time_with_icon_buttons(client):
     c, _, _ = client
-    page = " ".join(c.get("/").text.split())
+    page = " ".join(c.get("/insights").text.split())
     assert 'aria-label="Needs you"' in page and 'class="card question' in page
     assert 'role="img" aria-label="Housemate"' in page and "Housemate · 07:00" in page
     assert 'class="btn btn-primary"' in page and ">Switch off</span></button>" in page
@@ -130,7 +130,7 @@ def test_with_nothing_open_home_says_all_quiet_with_the_owl(client):
     c, db, _ = client
     db.execute("UPDATE questions SET status = 'answered'")
     db.commit()
-    page = " ".join(c.get("/").text.split())
+    page = " ".join(c.get("/insights").text.split())
     assert 'class="card quiet"' in page and "<b>All quiet</b>" in page
     assert "Housemate is watching 1 plug. Nothing unusual." in page
     assert 'width="48" height="48" viewBox="0 0 64 64" role="img" aria-label="Housemate"' in page
@@ -142,7 +142,7 @@ def test_notes_show_the_last_three_with_device_icon_and_agent_badge(client):
     for m, actor in ((40, "agent"), (30, "code"), (20, "agent")):
         store.add_audit(db, site_id=1, at=NOW - timedelta(minutes=m), actor=actor,
                         action="note", ref="event:1", detail={"text": f"note {m}"})  # fmt: skip
-    page = " ".join(c.get("/").text.split())
+    page = " ".join(c.get("/insights").text.split())
     notes = page[page.index("Today&#39;s notes</h3>") :]  # one heading at every width
     assert notes.index("note 20") < notes.index("note 30") < notes.index("note 40")
     assert "Desk 1 ran" not in notes  # the fourth, older one waits on Activity
@@ -155,13 +155,13 @@ def test_no_notes_says_so(client):
     c, db, _ = client
     db.execute("DELETE FROM audit WHERE action = 'note'")
     db.commit()
-    assert "No notes yet today." in c.get("/").text
+    assert "No notes yet today." in c.get("/insights").text
 
 
 def test_no_banner_when_nothing_is_wrong(client):
     c, db, _ = client
     store.set_watch_only(db, site_id=1, on=False, now=NOW)
-    assert 'class="banner' not in c.get("/").text
+    assert 'class="banner' not in c.get("/insights").text
 
 
 def test_ai_offline_shows_since_the_first_failed_call_until_one_works(client):
@@ -169,21 +169,21 @@ def test_ai_offline_shows_since_the_first_failed_call_until_one_works(client):
     store.set_watch_only(db, site_id=1, on=False, now=NOW)
     for m, out in ((120, "[]"), (40, None), (10, None)):
         add_call(db, NOW - timedelta(minutes=m), out)
-    page = " ".join(c.get("/").text.split())
+    page = " ".join(c.get("/insights").text.split())
     assert 'class="banner offline"' in page and "<b>AI offline since 06:20</b>" in page
     assert "Alerts are waiting. None are lost. Timers still run." in page
     assert 'aria-label="Hub"' in page  # the tortoise keeps things safe
     add_call(db, NOW - timedelta(minutes=1), "[]")
-    assert 'class="banner offline"' not in c.get("/").text
+    assert 'class="banner offline"' not in c.get("/insights").text
 
 
 def test_watch_only_mode_shows_its_banner(client):
     c, db, _ = client
     store.set_watch_only(db, site_id=1, on=True, now=NOW)
-    page = c.get("/").text
+    page = c.get("/insights").text
     assert 'class="banner watch-only"' in page and "Watch-only mode is on" in page
     store.set_watch_only(db, site_id=1, on=False, now=NOW)
-    assert 'class="banner watch-only"' not in c.get("/").text
+    assert 'class="banner watch-only"' not in c.get("/insights").text
 
 
 def test_a_plug_with_no_new_reading_has_its_banner(client):
@@ -192,7 +192,7 @@ def test_a_plug_with_no_new_reading_has_its_banner(client):
                     now=NOW)  # fmt: skip
     add_readings(cfg_of(), [(NOW - timedelta(minutes=40), "Plug-1", 5.0),
                             (NOW - timedelta(minutes=1), "Plug-2", 5.0)])  # fmt: skip
-    page = " ".join(c.get("/").text.split())
+    page = " ".join(c.get("/insights").text.split())
     assert 'class="banner stale"' in page and "<b>Desk 2: no reading since 06:20</b>" in page
     assert 'href="/devices/Plug-1"' in page and "3D printer: no reading" not in page
 
@@ -200,11 +200,11 @@ def test_a_plug_with_no_new_reading_has_its_banner(client):
 def test_old_readings_everywhere_say_the_logger_stopped(client):
     c, _, _ = client
     add_readings(cfg_of(), [(NOW - timedelta(minutes=40), "Plug-1", 5.0)])
-    page = c.get("/").text
+    page = c.get("/insights").text
     assert 'class="banner stale"' in page and "No readings since 06:20" in page
     assert "Desk 2: no reading" not in page  # one banner, not one per plug
     add_readings(cfg_of(), [(NOW - timedelta(minutes=1), "Plug-1", 5.0)])
-    assert 'class="banner stale"' not in c.get("/").text
+    assert 'class="banner stale"' not in c.get("/insights").text
 
 
 def test_a_tap_answers_with_a_toast(client):
@@ -212,7 +212,7 @@ def test_a_tap_answers_with_a_toast(client):
 
     c, _, _ = client
     page = c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}").text
-    assert 'class="toast"' in page and 'href="/"' in page
+    assert 'class="toast"' in page and 'href="/timeline"' in page
 
 
 def test_before_the_logger_makes_energy_db_home_has_no_power_and_no_banner(client, tmp_path):
@@ -220,7 +220,7 @@ def test_before_the_logger_makes_energy_db_home_has_no_power_and_no_banner(clien
     store.set_watch_only(db, site_id=1, on=False, now=NOW)
     cfg = replace(cfg_of(), energy_db=tmp_path / "none.db")
     web.app.dependency_overrides[web.settings] = lambda: cfg
-    page = c.get("/").text
+    page = c.get("/insights").text
     assert 'class="spark"' not in page and 'class="banner' not in page
 
 
@@ -233,7 +233,7 @@ def add_call(db, at, output):
 def test_one_failed_call_is_not_an_outage(client):
     c, db, _ = client
     add_call(db, NOW - timedelta(minutes=10), None)
-    assert 'class="banner offline"' not in c.get("/").text
+    assert 'class="banner offline"' not in c.get("/insights").text
 
 
 def test_a_quiet_time_on_an_earlier_day_names_the_day(client):
@@ -242,7 +242,7 @@ def test_a_quiet_time_on_an_earlier_day_names_the_day(client):
                     now=NOW)  # fmt: skip
     add_readings(cfg_of(), [(NOW - timedelta(hours=8), "Plug-1", 5.0),
                             (NOW - timedelta(minutes=1), "Plug-2", 5.0)])  # fmt: skip
-    assert "<b>Desk 2: no reading since Sun 23:00</b>" in " ".join(c.get("/").text.split())
+    assert "<b>Desk 2: no reading since Sun 23:00</b>" in " ".join(c.get("/insights").text.split())
 
 
 def test_a_plug_quiet_for_over_a_day_is_gone_not_stale(client):
@@ -251,7 +251,7 @@ def test_a_plug_quiet_for_over_a_day_is_gone_not_stale(client):
                     now=NOW)  # fmt: skip
     add_readings(cfg_of(), [(NOW - timedelta(days=2), "Plug-1", 5.0),
                             (NOW - timedelta(minutes=1), "Plug-2", 5.0)])  # fmt: skip
-    assert 'class="banner stale"' not in c.get("/").text
+    assert 'class="banner stale"' not in c.get("/insights").text
 
 
 def test_the_done_toast_says_undo_and_has_no_countless_bell(client):

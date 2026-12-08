@@ -66,7 +66,7 @@ def test_each_post_opens_its_log_or_its_page(client):
                      ref="plan:1", text="Three changes.", link="/plan")  # fmt: skip
     got = page(c)
     assert 'href="/plan" aria-label="Open the plan" title="Open the plan"><svg' in got
-    assert 'href="/ask/why/1" aria-label="Why it asked"' in got  # the question
+    assert 'action="/ask/why/1"' in got and ">Why?</span>" in got  # the question
     assert 'href="/activity/runs/event:1" aria-label="Open the log"' in got  # the note: its run
 
 
@@ -83,10 +83,12 @@ def test_the_filter_shows_one_agents_posts(client):
     assert "Three changes." in every and "Desk 1 ran" in every
 
 
-def test_a_plug_not_set_up_asks_to_be_set_up(client):
+def test_a_plug_not_set_up_asks_to_be_set_up_in_the_chat_below(client):
     c, _, _ = client
-    assert 'href="/setup/Plug-1">Set it up' in page(c)
-    assert "/setup/Plug-1" not in page(c, "/timeline?who=housemate")
+    got = page(c)
+    setup = got[got.index("is not set up yet") :]
+    assert 'hx-post="/ask/say"' in setup and 'name="text" value="Set up Desk 2."' in setup
+    assert "is not set up yet" not in page(c, "/timeline?who=housemate")
 
 
 def test_earlier_loads_a_week_more_and_no_more_than_eight(client):
@@ -101,7 +103,7 @@ def test_earlier_loads_a_week_more_and_no_more_than_eight(client):
 
 def test_home_links_to_the_timeline(client):
     c, _, _ = client
-    assert 'href="/timeline"' in c.get("/").text
+    assert 'href="/timeline"' in c.get("/insights").text
 
 
 def test_one_message_box_asks_wattsitter(client):
@@ -188,3 +190,59 @@ def test_the_pinned_header_holds_a_short_goal_line_and_the_filters(client):
     assert '<span class="risk off-track">Off track</span>' in top
     assert "bar-marks" not in top  # the numbers are in the line, not under the bar
     assert "<main>" not in top and got.index("</header>") < got.index('class="tl-feed"')
+
+
+def test_an_open_question_is_answered_right_on_the_timeline(client):
+    c, db, _ = client
+    q = store.get_question(db, question_id=1)
+    assert q is not None
+    got = page(c)
+    post = got[got.index(q.decision.text) :]
+    post = post[: post.index("</article>")]
+    for n, choice in enumerate(q.decision.choices, 1):
+        assert f'action="{notify.answer_url("", KEY, 1, n)}"' in post and choice.label in post
+    assert 'action="/ask/why/1"' in post and f'value="{TOK}"' in post
+    assert f'href="/activity/runs/event:{q.event_id}" aria-label="Open the log"' in got
+
+
+def test_a_tap_on_the_timeline_comes_back_to_it_with_a_toast(client):
+    c, db, _ = client
+    here = {"HX-Current-URL": "http://testserver/timeline?who=housemate"}
+    r = c.post(f"/answer/1/2/{notify.token(KEY, 1, 2)}", headers=here, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/timeline?said=")
+    got = page(c, r.headers["location"])
+    assert 'class="toast float"' in got
+    q = store.get_question(db, question_id=1)
+    assert q is not None
+    assert f"You picked {q.decision.choices[1].label}." in got  # the post says it
+    assert notify.answer_url("", KEY, 1, 1) not in got  # no buttons left
+
+
+def test_a_forged_toast_is_not_shown_on_the_timeline(client):
+    c, _, _ = client
+    assert "Hacked" not in c.get("/timeline?said=Hacked&sig=bad").text
+
+
+def test_the_timeline_is_the_first_page(client):
+    c, _, _ = client
+    r = c.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/timeline"
+
+
+def test_a_chat_from_an_earlier_day_is_folded_with_its_first_words(client):
+    c, db, _ = client
+    old = store.open_assistant(db, site_id=1, now=NOW - DAY)
+    store.add_turn(db, chat_id=old, site_id=1, role="owner", text="Why is the fan on?",
+                   now=NOW - DAY)  # fmt: skip
+    store.add_turn(db, chat_id=old, site_id=1, role="agent", text="It is warm.", now=NOW - DAY)
+    store.close_chat(db, chat_id=old, status="closed")
+    new = store.open_assistant(db, site_id=1, now=NOW - timedelta(minutes=9))
+    store.add_turn(db, chat_id=new, site_id=1, role="owner", text="What is on?",
+                   now=NOW - timedelta(minutes=8))  # fmt: skip
+    store.close_chat(db, chat_id=new, status="closed")
+    got = page(c)
+    fold = got[got.index('<details class="tl-fold">') :]
+    fold = fold[: fold.index("</details>")]
+    assert "Why is the fan on?" in fold.split("</summary>")[0] and "2 messages" in fold
+    assert "It is warm." in fold  # inside, a tap away
+    assert got.count('<details class="tl-fold">') == 1  # today's chat stays open

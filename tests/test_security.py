@@ -68,7 +68,7 @@ def test_every_answer_carries_the_security_headers(client, path):
 
 def test_even_a_refused_host_gets_the_headers(client):
     c, _, _ = client
-    r = c.get("/", headers={"host": "evil.example"})
+    r = c.get("/insights", headers={"host": "evil.example"})
     assert r.status_code == 400 and r.headers["x-frame-options"] == "DENY"
 
 
@@ -168,7 +168,7 @@ def test_a_device_name_with_a_script_shows_as_text(client):
     web.app.dependency_overrides[web.settings] = lambda: replace(
         cfg, devices={**cfg.devices, "Plug-1": Device(bad)}
     )
-    page = c.get("/").text
+    page = c.get("/insights").text
     assert bad not in page and "&lt;script&gt;alert(1)&lt;/script&gt;" in page
 
 

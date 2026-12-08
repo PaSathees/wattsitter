@@ -1,5 +1,6 @@
 """The Assistant (5d): answers from tools, and drafts a habit, a timer change or a switch off."""
 
+import re
 from typing import Any
 
 import pytest
@@ -57,7 +58,11 @@ def test_month_says_the_goal_and_the_plan(house_):
     _, t = house_
     m = assistant.month(t)
     assert m.startswith("November:") and "This week's plan: Three changes." in m
-    assert "- LG TV: Off at 01:00, every day to Off at 23:30, every day (open)" in m
+    assert re.search(
+        r"- Item \d+: LG TV: Off at 01:00, every day to Off at 23:30, every day"
+        r" \(open\)",
+        m,
+    )  # the item's number: plan_talk takes it (T3)
     _, bare = evals.plan_case(evals.PLANS[0], evals.settings())
     assert assistant.month(review.tools_for(bare)).endswith("No plan yet.")
 

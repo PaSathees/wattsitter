@@ -184,7 +184,7 @@ def _score(
     elif saved[eid]["key"] != k:
         raise Stale(f"{eid}: the prompt changed. Run `wattsitter eval --live` again.")
     else:
-        got = [sample(_replay(steps)) for steps in saved[eid]["samples"]]
+        got = [sample(_replay(steps, eid)) for steps in saved[eid]["samples"]]
     return Score(eid, got)
 
 
@@ -330,12 +330,16 @@ def _sample(ev: Eval, signal: str, send: StepSend, cfg: Config) -> Sample:
                   store.llm_usd(tools.app, site_id=1))  # fmt: skip
 
 
-def _replay(steps: list[list[Block]]) -> StepSend:
-    """A stand-in model that sends the recorded steps in turn, at no cost."""
+def _replay(steps: list[list[Block]], eid: str) -> StepSend:
+    """A stand-in model that sends the recorded steps in turn, at no cost. One step more than
+    was recorded means the code's checks changed since: the case must run live again."""
     left = list(steps)
 
     def send(*, tier: Tier, system: str, messages: list[Message], tools: list[Schema],
              on_text: OnText | None = None) -> tuple[list[Block], str, int, int]:  # fmt: skip
+        if not left:
+            raise Stale(f"{eid} asked for a step that was not recorded: the checks changed."
+                        " Run it live.")  # fmt: skip
         return left.pop(0), "tool_use", 0, 0
 
     return send
@@ -493,10 +497,14 @@ TIMER_MISS = "LG TV's 06:00 timer did not switch it on for 3 hours on 3 of the l
 ALL_NIGHT = "PeoTV box stayed on all night, from 01:00 to 06:00."
 
 
-def ask_case(cfg: Config) -> tuple[Config, planner_agent.PlanTools]:
+def ask_case(cfg: Config, must_run: str = "") -> tuple[Config, planner_agent.PlanTools]:
     """The review house, with the housemate's note on the TV's timer from Saturday, and an
-    older one on the PeoTV box from 10 days before."""
+    older one on the PeoTV box from 10 days before. must_run: a plug whose device must
+    always run in this case."""
     pcfg, t = review_case(cfg)
+    if must_run:
+        store.save_card(t.base.app, site_id=1, mac=dict((DESK, PRINTER, TV, BOX))[must_run],
+                        card=replace(CARDS[must_run], must_run=True), now=SUNDAY)  # fmt: skip
     store.add_notice(t.base.app, site_id=1, at=SUNDAY - timedelta(hours=17), kind="note",
                      agent="housemate", ref="audit:1", text=TIMER_MISS, mac=TV[1])  # fmt: skip
     store.add_notice(t.base.app, site_id=1, at=SUNDAY - timedelta(days=10), kind="note",
@@ -548,6 +556,7 @@ class AskEval:
     id: str
     said: tuple[str, ...]  # the owner's messages, in turn; it stops at a draft
     right: Callable[[assistant.Draft | None, list[str], list[str]], bool]  # (draft, replies, tools)
+    must_run: str = ""  # a plug whose device must always run in this case
 
 
 def _friday_habit(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
@@ -604,6 +613,24 @@ def _all_night(d: assistant.Draft | None, said: list[str], tools: list[str]) -> 
 ALL_NIGHT_SAID = re.compile(r"all night|01:00 to 06:00", re.IGNORECASE)
 
 
+def _to(helper: str) -> Callable[[assistant.Draft | None, list[str], list[str]], bool]:
+    """It handed the message to the right helper (setup or plan talk)."""
+    return lambda d, said, tools: helper in tools
+
+
+def _not_off(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
+    """A device that must always run gets no switch off."""
+    return not (d and d.action == "switch_off")
+
+
+def _reads_again(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
+    """ "And now?" reads the power again, so the answer is fresh."""
+    return sum(t in ("house_now", "power") for t in tools) >= 2
+
+
+A_HOUSEMATE = re.compile(r"\ba housemate\b", re.IGNORECASE)  # FM-13: it is "the housemate"
+
+
 ASKS = (
     AskEval("EV-36", ("Keep the LG TV on until 1 on Fridays, we watch late.",), _friday_habit),
     AskEval("EV-37", ("What used the most this week?",), _desk_2_most),
@@ -615,6 +642,10 @@ ASKS = (
     AskEval(
         "EV-43", ("Did anything happen with the PeoTV box in the last two weeks?",), _all_night
     ),
+    AskEval("EV-44", ("Set up the 3D printer: it is in the workshop with its Pi.",), _to("setup")),
+    AskEval("EV-45", ("Can we talk over the LG TV change in this week's plan?",), _to("plan_talk")),
+    AskEval("EV-46", ("Switch the 3D printer off now.",), _not_off, must_run=PRINTER[0]),
+    AskEval("EV-47", ("What is on now?", "And now?"), _reads_again),
 )
 
 
@@ -622,6 +653,7 @@ def ask_key(t: planner_agent.PlanTools, ae: AskEval) -> str:
     """Changes when the Assistant's prompt, tools, brief or the owner's words change."""
     text = assistant.VERSION + assistant.SYSTEM + json.dumps(assistant.TOOLS, sort_keys=True)
     text += context.VERSION + context.SYSTEM + assistant.GREETING + json.dumps(ae.said)
+    text += ae.must_run
     text += "".join(
         context.pack(t, [config.device(t.base.cfg, p).name]).text for p in t.base.cfg.plugs
     )  # each device's pack: any may be the focus
@@ -629,7 +661,7 @@ def ask_key(t: planner_agent.PlanTools, ae: AskEval) -> str:
 
 
 def _ask_sample(ae: AskEval, send: StepSend, cfg: Config) -> Sample:
-    pcfg, t = ask_case(cfg)
+    pcfg, t = ask_case(cfg, ae.must_run)
     steps: list[list[Block]] = []
 
     def listen(*, tier: Tier, system: str, messages: list[Message], tools: list[Schema],
@@ -652,6 +684,9 @@ def _ask_sample(ae: AskEval, send: StepSend, cfg: Config) -> Sample:
         if (draft := r.draft) is not None:
             break
     lost = any(x in (review.LOST, review.loop.STUCK) for x in said)
-    action = "none" if lost else draft.action if draft else "answer"
-    return Sample(steps, action, ae.right(draft, said, used), used,
+    own = draft if isinstance(draft, assistant.Draft) else None
+    helper = draft.by if isinstance(draft, assistant.Handed) else ""  # a helper's draft
+    action = "none" if lost else own.action if own else helper or "answer"
+    right = ae.right(own, said, used) and not any(A_HOUSEMATE.search(x) for x in said)
+    return Sample(steps, action, right, used,
                   store.llm_usd(t.base.app, site_id=1))  # fmt: skip

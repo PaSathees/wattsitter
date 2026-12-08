@@ -57,10 +57,22 @@ button { font: 600 14px/20px var(--font-sans); min-height: var(--touch); padding
   align-items: center; justify-content: center; }
 button.primary { background: var(--forest); color: var(--lime); }
 /* Sign in */
-.login { display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
-.login input { font: 400 16px/22px var(--font-sans); min-height: var(--touch); padding: 10px 14px;
+body.signin-page main { min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+  padding: var(--space-6) var(--space-4); }
+.signin { width: 100%; max-width: 380px; display: flex; flex-direction: column; align-items: center;
+  gap: var(--space-2); text-align: center; }
+.signin h1 { margin: 0; font-family: var(--font-display); }
+.signin > .caption { margin: 0; }
+.signin-card { width: 100%; display: flex; flex-direction: column; gap: var(--space-2);
+  margin: var(--space-3) 0; padding: var(--space-6) var(--space-4); text-align: left; }
+.signin-card label { font-weight: 600; }
+.signin-card input { font: 400 16px/22px var(--font-sans); min-height: var(--touch); padding: 10px 14px;
   border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground);
   color: var(--ink); }
+.signin-card input[aria-invalid="true"] { border-color: var(--danger); }
+.signin-card p { margin: 0; }
+.signin-error { display: flex; align-items: center; gap: 6px; color: var(--danger); }
+.signin-go { width: 100%; justify-content: center; margin-top: var(--space-2); }
 
 
 /* Chats, laid out like a phone chat app: a bar on top, the talk in the middle
@@ -1114,6 +1126,7 @@ header.topbar .who b:only-child { font-size: 17px; color: var(--ink); }  /* A1: 
 .tl-card { margin: 0; padding: var(--space-3) 14px; border-radius: 4px var(--radius-lg) var(--radius-lg) var(--radius-lg); border: 1px solid var(--line); }
 .tl-card .btn { margin-top: var(--space-3); }
 .tl-alert { background: var(--warn-tint); border-color: transparent; }
+.tl-answer { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .tl-new { background: var(--warn-tint); border-color: var(--warn); }
 .tl-you { width: 32px; height: 32px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--green-tint); color: var(--green); }
 .tl-quiet { margin: var(--space-3) 0 var(--space-3) 44px; }
@@ -1127,3 +1140,16 @@ header.topbar .who b:only-child { font-size: 17px; color: var(--ink); }  /* A1: 
 .tl-chat .bubble.agent { background: var(--surface); }
 .tl-by { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
 .tl-by b { color: var(--ink); }
+.tl-plan { margin-top: var(--space-2); }
+.tl-plan summary { display: flex; align-items: center; gap: var(--space-1); cursor: pointer; }
+.tl-fix { padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.tl-fix p { margin: 0; }
+.tl-fold { margin: var(--space-3) 0 var(--space-3) 44px; }
+.tl-fold summary { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.tl-fold .tl-first { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); }
+.tl-fold .tl-count { flex: none; }
+.tl-fold .tl-chat { margin-left: -44px; }
+.tl-fix .tl-answer { gap: 0; }
+.tl-fix .btn-quiet { padding: 0 var(--space-3); }
+.more-links { margin: 0 0 var(--space-3); }
+.more-links .chip { min-height: 36px; padding: 0 var(--space-3); border: 1px solid var(--line); color: var(--ink); text-decoration: none; }

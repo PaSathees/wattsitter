@@ -1,15 +1,26 @@
 {% extends "base.html" %}
+{#- Sign in: the brand, one password box and one button, centred on any screen. A wrong
+    password is said under the box, where a screen reader hears it. -#}
+{% block body_class %}signin-page{% endblock %}
 {% block main %}
-<h1>Sign in</h1>
-{% if password %}
-<form class="card login" method="post" action="/login">
-  <input type="hidden" name="next" value="{{ next }}">
-  <label for="password">Password</label>
-  <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
-  {% if error %}<p class="warn">{{ error }}</p>{% endif %}
-  <button class="primary">Sign in</button>
-</form>
-{% else %}
-<p>Open the hub through Tailscale as the user set in WATTSITTER_TAILSCALE_USER, or add WATTSITTER_PASSWORD to .env and restart.</p>
-{% endif %}
+<div class="signin">
+  <img src="/static/logo.svg" alt="" width="56" height="56">
+  <h1>Wattsitter</h1>
+  {% if password %}
+  <p class="caption">Sign in to see your home.</p>
+  <form class="card signin-card" method="post" action="/login">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus{% if error %} aria-invalid="true" aria-describedby="signin-error"{% endif %}>
+    {% if error %}<p class="signin-error" role="alert" id="signin-error">{{ icon("alert", "i i-sm") }}<span>{{ error }}</span></p>{% endif %}
+    <button class="btn btn-primary signin-go">{{ icon("check") }}<span>Sign in</span></button>
+  </form>
+  <p class="caption">You stay signed in on this device for {{ days }} days.</p>
+  {% else %}
+  <div class="card signin-card">
+    <p>Open the hub through Tailscale as the user in <code>WATTSITTER_TAILSCALE_USER</code>.</p>
+    <p class="caption">Or add <code>WATTSITTER_PASSWORD</code> to <code>.env</code> and restart the hub.</p>
+  </div>
+  {% endif %}
+</div>
 {% endblock %}

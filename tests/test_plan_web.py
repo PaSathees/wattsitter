@@ -73,10 +73,10 @@ def test_the_header_names_the_planner_and_when_it_made_the_plan(home):
     c, _, _, _ = home
     p = page(c)
     assert "Planner · Monday 07:00" in p and 'aria-label="Planner"' in p
-    assert 'href="/plan" aria-current="page"' in p
+    assert 'href="/timeline" aria-current="page"' in p  # the plan opens from the Timeline
     said = '<details class="planner-said"><summary>'  # P1: the Planner's words, folded away
     assert said in p and "What the Planner said</summary><p>Two changes and one for you.</p>" in p
-    assert "All 3 in Plan <span" in c.get("/").text  # F11: Home's Next step
+    assert "All 3 in Plan <span" in c.get("/insights").text  # F11: Home's Next step
 
 
 def test_each_fix_shows_its_saving_and_the_watts_behind_it(home):
@@ -282,7 +282,7 @@ def test_do_it_moves_the_timer_and_it_can_be_put_back_once(home):
     assert plug.timers[2]["Time"] == "06:00"
     assert c.post(url, data={"tok": tok}).status_code == 409
     assert c.post(url, data={"tok": "forged"}).status_code == 403
-    assert "All 3 in Plan <span" in c.get("/").text
+    assert "All 3 in Plan <span" in c.get("/insights").text
 
 
 def test_done_and_not_now_close_an_item_and_a_second_tap_changes_nothing(home):
@@ -377,7 +377,7 @@ def test_before_the_first_plan_and_for_an_empty_one(client):
     p = page(c)
     assert "<b>No plan yet</b>" in p and "The first one comes on Sunday at 18:00" in p
     assert "Talk about the plan" not in p and ">As is<" not in p
-    assert "in Plan <span" not in c.get("/").text
+    assert "in Plan <span" not in c.get("/insights").text
     plan(db)
     assert "Nothing to change this week." in page(c)
 
@@ -387,3 +387,24 @@ def test_a_timer_written_without_its_old_timers_cannot_be_put_back(home):
     store.add_audit(db, site_id=1, at=NOW, actor="code", action="write", ref="plug:Plug-1",
                     detail={"does": "move_timer", "slot": "2", "time": "07:30"})  # fmt: skip
     assert 'aria-label="Undo' not in page(c)
+
+
+def test_the_newest_plan_opens_in_place_on_the_timeline(home):
+    c, db, _, _ = home
+    store.add_notice(db, site_id=1, at=NOW, kind="plan", agent="planner", ref="plan:1",
+                     text="Three changes.", link="/plan")  # fmt: skip
+    got = " ".join(c.get("/timeline").text.split())
+    fold = got[got.index('<details class="tl-plan"') :]
+    fold = fold[: fold.index("</details>")]
+    assert "3 to do" in fold and "On at 07:30, every day" in fold
+    assert 'action="/plan/1/do"' in fold and 'action="/plan/1/not_now"' in fold
+    assert 'action="/plan/2/done"' in fold  # the one the owner does by hand
+    assert 'name="text" value="Talk over the Desk 2 change."' in fold  # in the chat below
+
+
+def test_a_plan_tap_on_the_timeline_comes_back_to_it(home):
+    c, _, _, _ = home
+    r = c.post("/plan/1/not_now", data={"tok": notify.token(KEY, "plan", 1, "not_now")},
+               headers={"HX-Current-URL": "http://testserver/timeline"},
+               follow_redirects=False)  # fmt: skip
+    assert r.status_code == 303 and r.headers["location"].startswith("/timeline?said=")

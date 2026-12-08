@@ -79,6 +79,12 @@ class Spec:
     steps: dict[str, str] = field(default_factory=dict)  # tool -> "looking at ..." for the page
     own: dict[str, Callable[[dict[str, Any]], str]] = field(default_factory=dict)  # code tools
     keep: tuple[str, ...] = ("device", "usual")  # reads kept for the chat's next replies
+    # hand-offs (T3, ADR-014): a specialist answers this message, under the same run, and
+    # its reply is the answer, with no step after it. ValueError: a wrong input, said back.
+    hand: dict[str, Callable[[dict[str, Any]], Reply]] = field(default_factory=dict)
+    # code's tools that give the same answer to the same input in one reply (recall): asked
+    # again, the model is told it has it already
+    same: tuple[str, ...] = ()
 
 
 def reply(spec: Spec, talk: list[tuple[str, str]], *, tools: Any, llm: Llm, run_id: str,  # noqa: ANN401 (any reader)
@@ -120,6 +126,11 @@ def reply(spec: Spec, talk: list[tuple[str, str]], *, tools: Any, llm: Llm, run_
             continue
         results = []
         for c in calls:
+            if c["name"] in spec.hand:
+                if isinstance(r := _hand(c, spec), Reply):
+                    return Reply(r.text, r.draft, (*used, c["name"], *r.tools), (*new, *r.reads))
+                results.append(r)
+                continue
             if c["name"] == "propose":
                 with trace.step("check", "check draft", c["input"]) as s:
                     try:
@@ -140,6 +151,19 @@ def reply(spec: Spec, talk: list[tuple[str, str]], *, tools: Any, llm: Llm, run_
     return Reply(STUCK, None, tuple(used), tuple(new))
 
 
+def _hand(c: dict[str, Any], spec: Spec) -> "Reply | dict[str, Any]":
+    """A hand-off: the specialist's reply, or the error to tell the model."""
+    with trace.step("tool", c["name"], c["input"]) as s:
+        try:
+            r = spec.hand[c["name"]](c["input"])
+        except (KeyError, TypeError, ValueError) as err:
+            s.done(f"Error: {err}", error=True)
+            return {"type": "tool_result", "tool_use_id": c["id"], "content": f"Error: {err}",
+                    "is_error": True}  # fmt: skip
+        s.done(r.text)
+        return r
+
+
 def _look(c: dict[str, Any], spec: Spec, tools: Any, facts: list[str],  # noqa: ANN401
           seen: tuple[set[str], list[str], list[tuple[str, str]]], say: Event
           ) -> tuple[str, bool]:  # fmt: skip
@@ -148,6 +172,10 @@ def _look(c: dict[str, Any], spec: Spec, tools: Any, facts: list[str],  # noqa: 
     the tools used, and the new reads to keep."""
     read, used, new = seen
     name = c["name"]
+    if name in spec.same:
+        if (same := asked(name, c["input"])) in read:
+            return "You have this already in this reply. Use that result.", False
+        read.add(same)
     if name in spec.own:
         say("step", spec.steps.get(name, "working it out"))
         with trace.step("tool", name, c["input"]) as s:

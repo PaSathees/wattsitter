@@ -119,16 +119,35 @@
     woken = true;
     voice.speak(new SpeechSynthesisUtterance(""));
   };
+  // The clearest English voice the device has: a better quality one first (Siri, Enhanced,
+  // Premium, Natural), then a British one, then one on the device. Novelty voices
+  // (Apple's "speech.synthesis.voice" set) last.
+  let best = null;
+  const rank = (v) => (/premium|enhanced|siri|natural|neural/i.test(v.name) ? 8 : 0)
+    + (/^en[-_]GB/i.test(v.lang) ? 4 : 0) + (v.localService ? 2 : 0) + (v.default ? 1 : 0)
+    - (/speech\.synthesis\.voice/.test(v.voiceURI) ? 16 : 0);
+  const pick = () => {
+    const en = voice.getVoices().filter((v) => /^en([-_]|$)/i.test(v.lang));
+    best = en.sort((a, b) => rank(b) - rank(a))[0] || null;
+  };
+  let last = "";  // the reply said last: a redraw does not say it twice
   const say = (text) => {
+    if (text === last) return;
+    last = text;
     voice.cancel();
     // short pieces: some browsers stop a long one part way
     for (const part of text.match(/[^.!?\n]+[.!?]*/g) || []) {
-      if (part.trim()) voice.speak(new SpeechSynthesisUtterance(part.trim()));
+      if (!part.trim()) continue;
+      const u = new SpeechSynthesisUtterance(part.trim());
+      if (best) { u.voice = best; u.lang = best.lang; }
+      voice.speak(u);
     }
   };
   const show = () => { speak.setAttribute("aria-pressed", String(on)); };
   if (voice && speak) {
     speak.hidden = false;
+    pick();
+    voice.addEventListener("voiceschanged", pick);  // some browsers load voices late
     try { on = localStorage.getItem("wattsitter-speak") === "1"; } catch (_) {}
     show();
     document.addEventListener("pointerdown", wake, { once: true });
@@ -136,7 +155,7 @@
       on = !on;
       show();
       try { localStorage.setItem("wattsitter-speak", on ? "1" : "0"); } catch (_) {}
-      if (on) { woken = true; say("Replies will be read aloud."); } else voice.cancel();
+      if (on) { woken = true; last = ""; say("Replies will be read aloud."); } else voice.cancel();
     });
     document.body.addEventListener("htmx:load", (e) => {  // a finished reply arrived
       const el = e.detail.elt;
@@ -148,7 +167,8 @@
 
   // Talk. Tap the mic, speak (pauses are fine), tap stop. The words land in the box
   // to check, then Send. Browsers end listening after a silence, so it starts again
-  // until the owner taps stop.
+  // until the owner taps stop. An iPhone will not start again without a tap: then the
+  // words stay and the note says to tap the mic to go on.
   const Listen = window.SpeechRecognition || window.webkitSpeechRecognition;
   const mic = document.getElementById("mic");
   const note = document.getElementById("heard");
@@ -157,7 +177,21 @@
   let ear = null;      // the recogniser while listening
   let before = "";     // the box's text before this round of listening
   let heard = "";      // what this round heard
+  let began = 0;       // when this round started
   const join = (a, b) => [a.trim(), b.trim()].filter(Boolean).join(" ");
+  // The words of one round. An iPhone sends each result with all the words so far, and
+  // may send the same words twice: keep the longest, and never add a repeat.
+  const words = (results) => {
+    let out = "";
+    for (const x of results) {
+      const t = x[0].transcript.replace(/\s+/g, " ").trim();
+      if (!t || out.endsWith(t)) continue;
+      out = t.toLowerCase().startsWith(out.toLowerCase()) ? t : join(out, t);
+    }
+    return out;
+  };
+  // English as the owner speaks it: their own English if the browser has one, else British.
+  const lang = (navigator.languages || [navigator.language]).find((l) => /^en-/i.test(l)) || "en-GB";
   const stop = () => {
     const e = ear;
     ear = null;
@@ -169,27 +203,35 @@
   };
   const round = () => {
     const e = new Listen();
-    e.lang = navigator.language || "en-GB";
+    e.lang = lang;
     e.continuous = true;
     e.interimResults = true;  // the words appear as you speak
     heard = "";
     e.onresult = (r) => {
-      heard = Array.from(r.results).map((x) => x[0].transcript).join(" ").replace(/\s+/g, " ");
+      heard = words(Array.from(r.results));
       box.value = join(before, heard);
       fit();
     };
     e.onend = () => {
       if (ear !== e) return;  // stopped by the owner
       before = join(before, heard);  // a silence ended it: keep the words, listen again
-      try { round(); } catch (_) { stop(); }
+      const quick = Date.now() - began < 1500 && !heard;  // it would not start: no loop
+      if (quick) { pause(); return; }
+      try { round(); } catch (_) { pause(); }
     };
     e.onerror = (err) => {
       if (err.error === "no-speech" || err.error === "aborted") return;
+      if (before && err.error === "not-allowed") { pause(); return; }  // a restart, no tap
       box.placeholder = "Could not use the mic. Type instead.";
       stop();
     };
     ear = e;
+    began = Date.now();
     e.start();
+  };
+  const pause = () => {  // the browser stopped listening on its own
+    stop();
+    box.placeholder = "Tap the mic to go on.";
   };
   mic.addEventListener("click", () => {
     wake();

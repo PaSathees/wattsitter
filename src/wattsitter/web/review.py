@@ -94,34 +94,35 @@ def act(scope: str, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
         found = store.chat(db, chat_id=chat_id)
         if found is None or found.draft is None:
             raise HTTPException(409, "Nothing to do: no draft in this chat.")
-        d = review.Draft.from_json(found.draft)
-        item = store.plan_item(db, site_id=site, item_id=d.item)
-        if item is None or item.status != "open":
-            text = "Nothing changed: that item is closed already."
-        elif d.action == "keep":
-            store.decide_item(db, item_id=d.item, status="not_now", now=now, reason=d.reason)
-            text = "Kept as it is. Your reason goes into next week's plan."
-        elif d.plug not in cfg.plugs or d.change is None:
-            text = "Not sent: that plug is not in config.toml any more."
-        else:
-            why = f"plan:{d.item} review:{chat_id}"  # plan: so an undo reopens the item
-            text = actuator.apply(db, cfg, site_id=site, plug=d.plug, change=d.change, why=why,
-                                  now=now, connect=connect)  # fmt: skip
-            if text.startswith("Done"):
-                store.decide_item(db, item_id=d.item, status="done", now=now)
-                store.set_item_result(
-                    db,
-                    item_id=d.item,
-                    change=d.change.to_json(),
-                    wh=d.wh,
-                    becomes=d.after or item.becomes,
-                    draws=d.draws,
-                )  # what was done, not what was planned
+        text = do(db, cfg, site, chat_id, review.Draft.from_json(found.draft), now, connect)
         store.set_draft(db, chat_id=chat_id, draft=None)
         store.clear_reads(db, chat_id=chat_id)
         store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=text, now=now)
     return HTMLResponse(f'<section class="card"><p>{escape(text)}</p>'
                         '<a href="/plan">Back to the plan</a></section>')  # fmt: skip
+
+
+def do(db: Connection, cfg: Config, site: int, chat_id: int, d: review.Draft, now: datetime,
+       connect: Any) -> str:  # noqa: ANN401 (the plug connector)  # fmt: skip
+    """The owner's tap on a plan talk draft, in any chat: do the change, do it anyway, or
+    keep the item as it is. Says what happened."""
+    item = store.plan_item(db, site_id=site, item_id=d.item)
+    if item is None or item.status != "open":
+        return "Nothing changed: that item is closed already."
+    if d.action == "keep":
+        store.decide_item(db, item_id=d.item, status="not_now", now=now, reason=d.reason)
+        return "Kept as it is. Your reason goes into next week's plan."
+    if d.plug not in cfg.plugs or d.change is None:
+        return "Not sent: that plug is not in config.toml any more."
+    why = f"plan:{d.item} review:{chat_id}"  # plan: so an undo reopens the item
+    text = actuator.apply(db, cfg, site_id=site, plug=d.plug, change=d.change, why=why,
+                          now=now, connect=connect)  # fmt: skip
+    if text.startswith("Done"):
+        store.decide_item(db, item_id=d.item, status="done", now=now)
+        store.set_item_result(db, item_id=d.item, change=d.change.to_json(), wh=d.wh,
+                              becomes=d.after or item.becomes,
+                              draws=d.draws)  # what was done, not what was planned  # fmt: skip
+    return text
 
 
 @router.post("/plan/talk/{scope}/drop", response_class=HTMLResponse)

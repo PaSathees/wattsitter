@@ -225,15 +225,24 @@ def save(db: Connection, cfg: Config, *, site_id: int, chat_id: int, now: dateti
     found = store.chat(db, chat_id=chat_id)
     if found is None or found.status != "open" or (raw := found.draft) is None:
         raise LookupError("Nothing to save: no open draft.")
-    mac = found.plug_mac
-    d = Draft.from_json(raw, base=store.load_card(db, mac=mac))
+    d = Draft.from_json(raw, base=store.load_card(db, mac=found.plug_mac))
+    said = save_card(db, cfg, site_id=site_id, mac=found.plug_mac, draft=d, chat_id=chat_id,
+                     now=now)  # fmt: skip
+    store.close_chat(db, chat_id=chat_id, status="saved")
+    return said
+
+
+def save_card(db: Connection, cfg: Config, *, site_id: int, mac: str, draft: Draft,
+              chat_id: int, now: datetime) -> str:  # fmt: skip
+    """Write a checked draft card and its habits (the setup chat's Save, or the Timeline's
+    since T3), with an audit row, and say what was saved."""
+    d = draft
     store.save_card(db, site_id=site_id, mac=mac, card=d.card, now=now)
     for hid, old in store.habits(db, mac=mac):  # an edit replaces what setup said before
         if old.source == "setup":
             store.end_habit(db, habit_id=hid, now=now)
     for h in d.habits:
         store.add_habit(db, site_id=site_id, mac=mac, habit=h, now=now)
-    store.close_chat(db, chat_id=chat_id, status="saved")
     plug = store.plug_of(db, site_id=site_id, mac=mac) or ""
     detail = {"set": "setup chat", "chat": str(chat_id)}
     store.add_audit(db, site_id=site_id, at=now, actor="owner", action="card_set",

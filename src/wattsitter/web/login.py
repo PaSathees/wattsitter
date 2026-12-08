@@ -157,7 +157,7 @@ def _round(data: tuple[Connection, int]) -> str:
 def _page(request: Request, ways: Login, next: str, error: str, status: int = 200  # noqa: A002
           ) -> HTMLResponse:  # fmt: skip
     return pages.TemplateResponse(request, "login.html", {
-        "title": "Sign in", "page": "", "next": next, "error": error,
+        "title": "Sign in", "page": "", "next": next, "error": error, "days": DAYS,
         "password": bool(ways.password)}, status_code=status)  # fmt: skip
 
 

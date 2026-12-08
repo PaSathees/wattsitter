@@ -360,7 +360,7 @@ def _what(detail: dict[str, str]) -> str:
 
 
 def _back(request: Request, said: str, key: str) -> RedirectResponse:
-    """Back to the page with a toast: Home when the tap came from Home's Next step, else
-    Plan. A background tap redraws that page in place."""
-    page = "/" if came_from(request) == "/" else "/plan"
+    """Back to the page with a toast: Home or the Timeline when the tap came from there,
+    else Plan. A background tap redraws that page in place."""
+    page = here if (here := came_from(request)) in ("/insights", "/timeline") else "/plan"
     return RedirectResponse(toast_url(page, said, key), status_code=303)

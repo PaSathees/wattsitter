@@ -153,8 +153,8 @@ def _done(request: Request, key: str, text: str, say: Publish | None,
           ) -> Tapped:  # fmt: skip
     """What the tap did: as a page and as a quiet message (the phone), with a button to
     switch back on anything it switched off. hub: the phone's address for the hub. A tap on
-    Home (in the background, UI review) goes back to Home with a toast: Home's Actions has
-    the Switch back on."""
+    Home or the Timeline (in the background) goes back there with a toast: Home's Actions
+    has the Switch back on."""
     undo = undo or []
     if say:
         buttons = tuple(
@@ -164,8 +164,8 @@ def _done(request: Request, key: str, text: str, say: Publish | None,
             say(Message("Done", text, buttons[: notify.MAX_BUTTONS], quiet=True))
         except NotSent:
             pass  # the answer is saved; only the echo is lost
-    if came_from(request) == "/":
-        return RedirectResponse(toast_url("/", text, key), status_code=303)
+    if (page := came_from(request)) in ("/insights", "/timeline"):
+        return RedirectResponse(toast_url(page, text, key), status_code=303)
     return pages.TemplateResponse(request, "done.html", {
-        "title": "Done", "page": "inbox", "lines": text.splitlines(), "back": "/", "undo": undo,
-        "back_label": "Back to the inbox"})  # fmt: skip
+        "title": "Done", "page": "timeline", "lines": text.splitlines(), "back": "/timeline",
+        "undo": undo, "back_label": "Back to the timeline"})  # fmt: skip

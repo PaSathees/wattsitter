@@ -128,6 +128,16 @@ def add_plan(db: sqlite3.Connection, *, site_id: int, week: str, summary: str,
     return plan
 
 
+def add_item(db: sqlite3.Connection, *, site_id: int, plan_id: int, item: PlanRow) -> int:
+    """One change the owner added to a plan in a chat (T3); it counts in the plan's saving."""
+    with db:
+        cur = db.execute("INSERT INTO plan_items (plan_id, site_id, plug_mac, change, why,"
+                         " saving, ready, was, becomes, wh, draws) VALUES"
+                         " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (plan_id, site_id, *item))  # fmt: skip
+    return cur.lastrowid or 0
+
+
 def latest_plan(db: sqlite3.Connection, *, site_id: int) -> tuple[int, str, str, str] | None:
     """The newest plan as (id, week, summary, created), or None before the first one."""
     sql = """SELECT id, week, summary, created FROM plans WHERE site_id = ?

@@ -50,7 +50,7 @@ def test_continue_a_past_chat_makes_it_the_open_one(home):
     fresh = store.open_assistant(db, site_id=1, now=NOW)
     store.set_draft(db, chat_id=old, draft={"what": "switch off"})  # days old by now
     r = c.post(f"/ask/chats/{old}/continue", data={"tok": TOK}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/ask"
+    assert r.status_code == 303 and r.headers["location"] == "/timeline#chat"
     assert store.open_assistant(db, site_id=1, now=NOW) == old
     assert store.chat(db, chat_id=fresh).status == "closed"  # pyright: ignore[reportOptionalMemberAccess]
     assert store.chat(db, chat_id=old).draft is None  # pyright: ignore[reportOptionalMemberAccess]

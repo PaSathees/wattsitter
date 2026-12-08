@@ -10,16 +10,18 @@ device's look, a day's quiet notes folded into one line, and the filter by agent
 """
 
 from datetime import date, timedelta
+from sqlite3 import Connection
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from wattsitter import store, timeline
+from wattsitter import config, notify, store, timeline
+from wattsitter.config import Config
 from wattsitter.web import assistant as ask
-from wattsitter.web import chat, fmt, login
-from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, from_here, known, mac_of, pages
+from wattsitter.web import chat, fmt, home, login, plan
+from wattsitter.web.deps import Cfg, Db, Now, Secret, Shell, from_here, known, mac_of, pages, toast
 from wattsitter.web.patterns import day_name, day_text
 
 router = APIRouter()
@@ -31,15 +33,17 @@ FILTERS = {"assistant": "Wattsitter", "housemate": "Housemate", "planner": "Plan
 NAME = {**FILTERS, "hub": "Hub", "you": "You"}
 ANIMAL = {"housemate": "housemate", "planner": "planner", "assistant": "assistant"}  # else hub
 SAYS = {"ask": "asks", "alert": "alert", "plan": "this week's plan", "decided": "plan"}
-OPENS = {"plan": "Open the plan", "ask": "Why it asked", "decided": "Open the plan"}
-ICON = {"Open the plan": "plan", "Why it asked": "info", "Open the log": "log"}
+OPENS = {"plan": "Open the plan", "decided": "Open the plan"}
+ICON = {"Open the plan": "plan", "Open the log": "log"}
 
 
 @router.get("/timeline", response_class=HTMLResponse, dependencies=[login.Owner, Shell])
 def page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, who: str = "",
-         days: int = WEEK, plug: str | None = None) -> HTMLResponse:  # fmt: skip
+         days: int = WEEK, plug: str | None = None, said: str = "", sig: str = ""
+         ) -> HTMLResponse:  # fmt: skip
     """The last `days` days, by day, oldest day first, with a plug not set up yet last, then
-    the open chat. ?plug=X makes the chat about that device; ?plug= about any again."""
+    the open chat. ?plug=X makes the chat about that device; ?plug= about any again. said
+    and sig: a toast after a tap here (signed, so a link cannot put words on the page)."""
     db, site = data
     who = who if who in FILTERS else ""
     days = min(max(days, WEEK), MOST)
@@ -50,6 +54,9 @@ def page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, who: str =
     looks = fmt.looks(cfg, db, site)
     found = [p for p in timeline.posts(db, site_id=site, now=now, since=now - timedelta(days=days))
              if shows(p, who) and p.chat_id != chat_id]  # fmt: skip
+    more = {p: asked(db, p.question, looks, key, zone) for p in found if p.question}
+    if newest := next((p for p in reversed(found) if p.kind == "plan"), None):
+        more[newest] = {"fixes": open_fixes(db, cfg, site, looks, key)}
     macs = store.plug_macs(db, site_id=site)
     unknown = [(plug, looks[mac]["name"]) for plug, mac in macs.items()
                if who in ("", "setup") and not known(store.load_card(db, mac=mac))]  # fmt: skip
@@ -59,7 +66,9 @@ def page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, who: str =
     name = ask.about(cfg, db, site, chat_id)
     return pages.TemplateResponse(request, "timeline.html", {
         **ask.chat_view(db, chat_id, key), "title": "Timeline", "page": "timeline", "who": who,
-        "filters": FILTERS, "days": by_day(found, looks, plugs, now.astimezone(zone).date(), zone),
+        "filters": FILTERS, "days": by_day(found, looks, plugs, now.astimezone(zone).date(), zone,
+                                           more),
+        "said": toast(said, sig, key), "ask_tok": notify.token(key, "ask"),
         "earlier": days + WEEK if days < MOST else None, "unknown": unknown,
         "month": month and fmt.goal_view(month),
         "turns": turns[1:] if any(t.role == "owner" for t in turns) else [],  # no greeting
@@ -75,10 +84,34 @@ def shows(p: timeline.Post, who: str) -> bool:
                                                              or p.kind == "decided"))  # fmt: skip
 
 
+def asked(db: Connection, qid: int, looks: dict[str, dict[str, str]], key: str,
+          zone: ZoneInfo) -> dict[str, Any]:  # fmt: skip
+    """A question as the page answers it: its choices and Why? while it is open, else what
+    the owner picked."""
+    q = store.get_question(db, question_id=qid)
+    if q and q.status == "open":
+        return {"choices": home.question(q, looks, key, zone)["choices"], "why": f"/ask/why/{qid}"}
+    picked = q.decision.choices[q.answer - 1].label if q and q.answer else ""
+    return {"picked": f"You picked {picked}." if picked else ""}
+
+
+def open_fixes(db: Connection, cfg: Config, site: int, looks: dict[str, dict[str, str]],
+               key: str) -> list[dict[str, Any]]:  # fmt: skip
+    """The newest plan's open changes, with the Plan page's buttons, to act on in place."""
+    latest = store.latest_plan(db, site_id=site)
+    items = store.plan_items(db, plan_id=latest[0]) if latest else []
+    r = config.rates(cfg)
+    return [plan.fix_card(i, looks, key, r) for i in items if i.status == "open"]
+
+
 def by_day(found: list[timeline.Post], looks: dict[str, dict[str, str]], plugs: dict[str, str],
-           today: date, zone: ZoneInfo) -> list[dict[str, Any]]:  # fmt: skip
+           today: date, zone: ZoneInfo, more: dict[timeline.Post, dict[str, Any]] | None = None
+           ) -> list[dict[str, Any]]:  # fmt: skip
     """Posts by local day, each day under its title; a day's quiet notes fold into one item
-    where the first of them was, and parts of one chat with nothing between them join."""
+    where the first of them was, and parts of one chat with nothing between them join. A
+    chat from an earlier day folds to its first words (fold), a tap opens it. more:
+    what a post acts with in place (a question's choices, the newest plan's changes)."""
+    more = more or {}
     days: list[dict[str, Any]] = []
     for p in found:
         d = p.at.astimezone(zone).date()
@@ -93,7 +126,7 @@ def by_day(found: list[timeline.Post], looks: dict[str, dict[str, str]], plugs: 
         elif items and p.chat_id and items[-1].get("chat_id") == p.chat_id:
             items[-1]["turns"] += item(p, looks, plugs, zone)["turns"]
         else:
-            items.append(item(p, looks, plugs, zone))
+            items.append({**item(p, looks, plugs, zone), **more.get(p, {}), "fold": d != today})
     return days
 
 
@@ -113,5 +146,6 @@ def item(p: timeline.Post, looks: dict[str, dict[str, str]], plugs: dict[str, st
             "says": SAYS.get(p.kind, ""), "title": p.title, "text": p.text, "link": p.link,
             "opens": (opens := OPENS.get(p.kind, "Open the log")), "icon": ICON[opens],
             "turns": [(role, text, fmt.hm(at, zone)) for role, text, at in p.turns],
+            "first": next((text for role, text, _ in p.turns if role == "owner"), ""),
             "plan": p.chat == "review", "plug": plugs.get(p.mac or "", ""),
             "chat_id": p.chat_id}  # fmt: skip

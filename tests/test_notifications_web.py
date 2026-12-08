@@ -110,7 +110,7 @@ def test_opening_the_list_reads_nothing_and_the_bell_matches_the_dots(client):
     page = flat(c.get("/notifications").text)
     assert page.count('class="dot" aria-label="Unread"') == 4
     assert 'aria-label="Notifications, 4 unread"' in page
-    assert 'aria-label="Notifications, 4 unread"' in c.get("/").text
+    assert 'aria-label="Notifications, 4 unread"' in c.get("/insights").text
 
 
 def test_mark_all_read_needs_its_token(client):

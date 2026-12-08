@@ -16,7 +16,7 @@ COMPONENTS = (WEB / "static" / "components.css").read_text()
 
 def test_logs_have_a_log_icon_not_a_pulse(client):
     c, _, _ = client
-    page = flat(c.get("/").text)
+    page = flat(c.get("/insights").text)
     top = page.split('<a class="top-ic logs"')[1].split("</a>")[0]
     side = page.split('class="nav nav-end"')[1].split("</a>")[0]
     for link in (top, side):
@@ -92,7 +92,7 @@ def test_phone_rows_keep_their_right_side_in_one_piece():
 
 def test_no_text_box_is_under_16_px_so_an_iphone_never_zooms_in():
     """iPhone Safari zooms the page into any box with text under 16 px, and the page jumps."""
-    for box in (".in {", ".settings .input {", ".field {", ".pt-date {", ".login input {",
+    for box in (".in {", ".settings .input {", ".field {", ".pt-date {", ".signin-card input {",
                 "footer.msgbar textarea {"):  # fmt: skip
         rule = (CSS + COMPONENTS).split(box)[1].split("}")[0]
         size = re.search(r"font: \d+ (\d+)px", rule)

@@ -30,4 +30,4 @@ def test_the_prompt_asks_for_a_short_note():
 
 def test_home_cuts_a_note_to_two_lines(client):
     c, _, _ = client
-    assert '<span class="main clamp1">' in c.get("/").text  # F10: a tap opens it all
+    assert '<span class="main clamp1">' in c.get("/insights").text  # F10: a tap opens it all

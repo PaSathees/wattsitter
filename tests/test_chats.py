@@ -61,6 +61,7 @@ def test_no_run_links_for_a_run_with_no_calls(home):
     store.add_turn(db, chat_id=1, site_id=1, role="agent", text="y", now=NOW, steps=("usual",),
                    run_id="ask:1:9")  # fmt: skip
     page = flat(c.get("/ask").text)
+    page = page[page.index('id="chat"') :]  # the open chat, under the Timeline's feed
     assert "usual week" in page and "/activity/runs/" not in page and "steps ·" not in page
 
 
@@ -75,8 +76,6 @@ def test_the_planner_joins_ask_only_for_the_plan(home):
 
 def test_each_chat_shows_its_own_agent(home):
     c, _, _, _ = home
-    ask_page = flat(c.get("/ask").text)
-    assert ask_page.count('aria-label="Assistant"') >= 2  # the header and the greeting
     plan_page = flat(c.get("/plan/talk/1").text)
     assert "<b>Planner</b>" in plan_page and "<b>Assistant</b>" not in plan_page
     teach = flat(c.get("/setup/Plug-1").text)
@@ -121,10 +120,10 @@ def why(c, question=1, tok=TOK):
 
 def test_why_shows_the_housemates_own_reason_once(home):
     c, db, _, _ = home
-    page = c.get("/").text
+    page = c.get("/insights").text
     assert 'action="/ask/why/1"' in page and f'value="{TOK}"' in page
     r = why(c)
-    assert (r.status_code, r.headers["location"]) == (303, "/ask")
+    assert (r.status_code, r.headers["location"]) == (303, "/timeline#chat")
     log = store.chat_log(db, chat_id=1)
     assert [t.role for t in log] == ["agent", "owner", "agent"]
     assert log[1].text == "Why did you ask about Desk 2?"
@@ -132,7 +131,7 @@ def test_why_shows_the_housemates_own_reason_once(home):
     assert store.chat(db, chat_id=1).plug_mac == "AA"  # pyright: ignore[reportOptionalMemberAccess]
     page = flat(c.get("/ask").text)
     assert 'aria-label="Housemate"' in page and "<b>Housemate</b>" in page
-    assert "About Desk 2" in page
+    assert 'placeholder="Ask about Desk 2"' in page
     why(c)
     assert len(store.chat_log(db, chat_id=1)) == 3  # a second tap writes nothing
 
@@ -161,8 +160,8 @@ def test_an_ask_chat_about_one_device(home):
     c, db, _, _ = home
     assert 'href="/ask?plug=Plug-1"' in c.get("/devices/Plug-1").text
     page = flat(c.get("/ask?plug=Plug-1").text)
-    assert "About Desk 2" in page and 'placeholder="Ask about Desk 2"' in page
-    assert 'href="/ask?plug="' in page  # back to any device
+    assert 'placeholder="Ask about Desk 2"' in page
+    assert 'href="/timeline?plug="' in page  # back to any device
     c.post("/ask/say", data={"text": "Is it on?", "tok": TOK})
     seen = []
 
@@ -174,14 +173,14 @@ def test_an_ask_chat_about_one_device(home):
     c.get(f"/ask/reply?tok={TOK}")
     assert "The owner opened this chat about Desk 2" in seen[-1]
     page = flat(c.get("/ask?plug=").text)
-    assert "About Desk 2" not in page and 'placeholder="Ask about any device"' in page
+    assert 'placeholder="Ask Wattsitter"' in page
     assert store.chat(db, chat_id=1).plug_mac == ""  # pyright: ignore[reportOptionalMemberAccess]
     assert c.get("/ask?plug=Plug-99").status_code == 404
 
 
 def test_each_message_bar_has_its_hint_the_mic_and_its_own_class(home):
     c, _, _, _ = home
-    for url, hint in [("/ask", "Ask about any device"), ("/plan/talk/1", "Ask about the plan"),
+    for url, hint in [("/ask", "Ask Wattsitter"), ("/plan/talk/1", "Ask about the plan"),
                       ("/setup/Plug-1", "Tell it about this device")]:  # fmt: skip
         page = c.get(url).text
         assert f'placeholder="{hint}"' in page and 'id="mic"' in page
@@ -201,10 +200,12 @@ def test_an_answer_shows_its_bold_and_lists_and_the_owners_text_stays_as_typed(h
 
 def test_the_header_links_the_chats_log_once_a_reply_came(home):
     c, _, _, _ = home
-    fresh = flat(c.get("/ask").text)
+    fresh = flat(c.get("/plan/talk/1").text)
     assert 'id="chat-log" href="/activity/chats/1" aria-label="This chat\'s log" hidden' in fresh
-    ask(c, said("Desk 2 is on."))
-    page = flat(c.get("/ask").text)
+    c.post("/plan/talk/1/say", data={"text": "Why?", "tok": PLAN})
+    web.app.dependency_overrides[web.stepper] = lambda: speaks(said("Because."))
+    c.get(f"/plan/talk/1/reply?tok={PLAN}")
+    page = flat(c.get("/plan/talk/1").text)
     assert 'id="chat-log" href="/activity/chats/1" aria-label="This chat\'s log">' in page
 
 

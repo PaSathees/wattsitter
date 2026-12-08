@@ -54,11 +54,11 @@ def test_main_writes_the_file(tmp_path):
 
 def test_every_page_loads_the_tokens_the_components_and_the_icon(client):
     c, _, _ = client
-    page = c.get("/").text
+    page = c.get("/insights").text
     for f in ("tokens.css", "components.css", "app.css", "favicon.svg", "logo.svg"):
         assert f"/static/{f}" in page, f
         assert c.get(f"/static/{f}").status_code == 200, f
-    assert "<title>Home · Wattsitter</title>" in page
+    assert "<title>Insights · Wattsitter</title>" in page
 
 
 def test_the_sign_in_page_has_no_tabs(client):
@@ -72,7 +72,7 @@ def test_css_links_carry_a_stamp_that_changes_with_the_files(client, tmp_path):
     from wattsitter.web import deps
 
     c, _, _ = client
-    assert f"/static/app.css?v={deps.asset_stamp(deps.WEB / 'static')}" in c.get("/").text
+    assert f"/static/app.css?v={deps.asset_stamp(deps.WEB / 'static')}" in c.get("/insights").text
     (tmp_path / "a.css").write_text("a {}")
     before = deps.asset_stamp(tmp_path)
     (tmp_path / "a.css").write_text("a { color: red }")

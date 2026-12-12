@@ -17,6 +17,6 @@
   {% if run %}<a class="chip run" href="{{ run }}">{{ icon("log") }}steps · {{ "%.1f" | format(t.secs) }} s</a>{% endif -%}
 </div>{% endif %}
 {% if t.used %}<details class="what-used"><summary class="caption">What I used</summary><p class="caption">{{ t.used }}</p></details>{% endif %}
-<div class="bubble agent rich" data-say>{{ t.text | rich }}</div>
+<div class="bubble agent rich" data-say="{{ t.text | spoken }}">{{ t.text | rich }}</div>
 {% endcall %}
 {% else %}{% call message("owner") %}<div class="bubble owner">{{ t.text }}</div>{% endcall %}{% endif %}

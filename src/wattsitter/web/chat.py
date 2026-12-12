@@ -286,13 +286,22 @@ def drain(listen: "queue.Queue[Event | None]") -> Iterator[Event]:
 
 
 def stream(news: Iterator[Event], view: dict[str, Any]) -> StreamingResponse:
-    """Events as Server-Sent Events. "done" carries the finished answer, rendered."""
+    return StreamingResponse(sse(news, view), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache"})  # fmt: skip
 
-    def events() -> Iterator[str]:
-        for kind, payload in news:
-            if kind != "done":
-                yield _event(kind, str(escape(payload)))
-                continue
+
+def sse(news: Iterator[Event], view: dict[str, Any]) -> Iterator[str]:
+    """Events as Server-Sent Events. A "step" is one line of the list the owner watches while
+    waiting (the same step twice in a row shows once); "done" carries the answer, rendered."""
+    last = ""
+    for kind, payload in news:
+        if kind == "step":
+            if payload != last:
+                yield _event(kind, f"<li>{escape(payload[:1].upper() + payload[1:])}</li>")
+            last = payload
+        elif kind != "done":
+            yield _event(kind, str(escape(payload)))
+        else:
             turn, draft = payload
             try:
                 html = pages.get_template("_answer.html").render(
@@ -303,9 +312,6 @@ def stream(news: Iterator[Event], view: dict[str, Any]) -> StreamingResponse:
                     f'<div class="bubble agent">Could not show the reply: {escape(str(err))}</div>'
                 )
             yield _event("done", html.strip("\n"))
-
-    return StreamingResponse(events(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache"})  # fmt: skip
 
 
 def _event(kind: str, data: str) -> str:

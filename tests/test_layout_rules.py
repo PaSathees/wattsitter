@@ -147,12 +147,41 @@ def test_read_aloud_keeps_a_number_with_a_point_whole():
     assert parts == ["Uses 1.2 kg a month.", "Off at 23:00!", "On at 06:00", "That is all."]
 
 
-def test_read_aloud_reads_a_list_line_by_line():
-    """textContent joined list items with no space ("26 WTV"); innerText keeps the lines."""
-    assert "say(said.innerText)" in CHAT_JS and "said.textContent" not in CHAT_JS
+def test_read_aloud_reads_the_spoken_words_of_a_reply():
+    """The page gives each reply's words to say (units in words); the shown text is a
+    fallback, read with its lines, not as textContent ("26 WTV")."""
+    assert "say(said.dataset.say || said.innerText)" in CHAT_JS
+    assert "said.textContent" not in CHAT_JS
+
+
+def test_the_voice_wakes_on_a_tap_an_iphone_counts():
+    """An iPhone speaks only after a tap that counts as one: the end of a touch, not
+    pointerdown. Woken on pointerdown, read aloud stayed silent after a page load until the
+    speaker was toggled. An empty line may not count, so it says a silent space."""
+    assert 'addEventListener("click", wake, { capture: true, once: true })' in CHAT_JS
+    assert '"pointerdown", wake' not in CHAT_JS
+    assert re.search(r'new SpeechSynthesisUtterance\(" "\);\s*\w+\.volume = 0;', CHAT_JS)
+    assert re.search(r'form\.addEventListener\("submit", \(\) => \{ wake\(\);', CHAT_JS)
 
 
 def test_the_mic_and_a_new_message_stop_a_reply_being_read():
     """The mic heard the reply being read; an old reply talked over a new question."""
     assert "voice.cancel()" in _block('mic.addEventListener("click"')
     assert re.search(r'form\.addEventListener\("submit", \(\) => \{[^}]*voice\.cancel\(\)', CHAT_JS)
+
+
+def test_every_animation_has_its_keyframes():
+    """The typing dots used ws-blink after its keyframes were cut (#44), so they stood
+    still while the owner waited."""
+    css = "\n".join(f.read_text() for f in (WEB / "static").glob("*.css"))
+    used = set(re.findall(r"animation:\s*([\w-]+)", css)) - {"none"}
+    made = set(re.findall(r"@keyframes\s+([\w-]+)", css))
+    assert used and used <= made, used - made
+
+
+def test_the_wait_shows_each_step_with_the_current_one_moving():
+    """Steps pile up as a list in the waiting bubble: the newest turns, the rest are done."""
+    reply = (WEB / "templates" / "_reply.html").read_text()
+    assert '<ol class="steps" sse-swap="step" hx-swap="beforeend"></ol>' in reply
+    assert "note=step" not in reply  # no longer squeezed beside the name
+    assert re.search(r"\.steps li:last-child::before \{[^}]*animation: ws-spin", CSS)

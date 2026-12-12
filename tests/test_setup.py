@@ -53,7 +53,8 @@ def test_it_looks_at_the_power_then_drafts_a_card(tools):
         Card("computer", "study", "monitor and speakers", "", None, {}),
         (Habit("Work, weekdays 09:00 to 18:00", "0111110", "09:00", "18:00", "setup"),),
     )
-    assert events == [("step", "looking at its power")]
+    assert events == [("step", "thinking it over"), ("step", "looking at its power"),
+                      ("step", "thinking it over")]  # fmt: skip
 
 
 def test_reading_the_same_thing_twice_costs_no_new_read(tools):
@@ -87,7 +88,7 @@ def test_a_question_is_plain_text_and_streams(tools):
     events = []
     r = chat(tools, Script([{"type": "text", "text": "Which room is it in?"}]), events=events)
     assert (r.text, r.draft) == ("Which room is it in?", None)
-    assert events == [("text", "Which room is it in?")]
+    assert events == [("step", "thinking it over"), ("text", "Which room is it in?")]
 
 
 def test_the_brief_holds_the_card_the_greeting_and_the_owners_words(tools):

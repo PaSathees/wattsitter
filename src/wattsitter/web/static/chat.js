@@ -114,8 +114,10 @@
     if (menu && menu.open && !menu.contains(e.target)) menu.open = false;
   });
 
-  // Read aloud. iPhones speak only after a tap on the page, so the first tap
-  // (the speaker button, or any tap later) starts the voice once.
+  // Read aloud. iPhones speak only after a tap on the page, so the first tap (the speaker
+  // button, Send, or any tap) starts the voice once. It must be a whole tap ("click"):
+  // an iPhone does not count pointerdown, and may skip an empty line, so it says a
+  // silent space.
   const speak = document.getElementById("speak");
   const voice = "speechSynthesis" in window ? window.speechSynthesis : null;
   let on = false;
@@ -123,7 +125,9 @@
   const wake = () => {
     if (!voice || woken) return;
     woken = true;
-    voice.speak(new SpeechSynthesisUtterance(""));
+    const hush = new SpeechSynthesisUtterance(" ");
+    hush.volume = 0;
+    voice.speak(hush);
   };
   // The clearest English voice the device has: a better quality one first (Siri, Enhanced,
   // Premium, Natural), then a British one, then one on the device. Novelty voices
@@ -157,19 +161,19 @@
     voice.addEventListener("voiceschanged", pick);  // some browsers load voices late
     try { on = localStorage.getItem("wattsitter-speak") === "1"; } catch (_) {}
     show();
-    document.addEventListener("pointerdown", wake, { once: true });
+    document.addEventListener("click", wake, { capture: true, once: true });
     speak.addEventListener("click", () => {
       on = !on;
       show();
       try { localStorage.setItem("wattsitter-speak", on ? "1" : "0"); } catch (_) {}
       if (on) { woken = true; last = ""; say("Replies will be read aloud."); } else voice.cancel();
     });
-    form.addEventListener("submit", () => { voice.cancel(); });  // a new question: hush
+    form.addEventListener("submit", () => { wake(); voice.cancel(); });  // a new question
     document.body.addEventListener("htmx:load", (e) => {  // a finished reply arrived
       const el = e.detail.elt;
       if (!on || el === document.body || !el.querySelector) return;
       const said = el.matches("[data-say]") ? el : el.querySelector("[data-say]");
-      if (said) say(said.innerText);  // with a line per list item, not "26 WTV"
+      if (said) say(said.dataset.say || said.innerText);  // "26 watts", made by the page
     });
   }
 

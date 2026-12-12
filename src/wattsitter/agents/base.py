@@ -9,7 +9,7 @@ owner's tap on the draft is the only thing that acts, and that is not done here.
 
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -29,6 +29,7 @@ EARLIER_REPLIES = ("Your earlier replies in this chat were checked against what 
                    " reply. Read again if you need numbers for now.")  # fmt: skip
 
 Event = Callable[[str, str], None]  # (kind, text): "step", "text" as the reply streams
+THINKING = "thinking it over"  # the step the owner sees while a model call runs
 
 
 def tool(name: str, description: str, properties: dict[str, Any]) -> dict[str, Any]:
@@ -100,7 +101,7 @@ def reply(spec: Spec, talk: list[tuple[str, str]], *, tools: Any, llm: Llm, run_
     used: list[str] = []
     read = {call for call, _ in earlier}
     new: list[tuple[str, str]] = []
-    for step in range(MAX_STEPS):
+    for step in rounds(say, MAX_STEPS):
         r = llm.step(tier=spec.tier, agent=spec.agent, run_id=run_id,
                      prompt_version=spec.version, system=spec.system, messages=messages,
                      tools=spec.tools if step < MAX_STEPS - 1 else propose,
@@ -149,6 +150,13 @@ def reply(spec: Spec, talk: list[tuple[str, str]], *, tools: Any, llm: Llm, run_
                             "content": private(out), "is_error": error})  # fmt: skip
         messages.append({"role": "user", "content": results})
     return Reply(STUCK, None, tuple(used), tuple(new))
+
+
+def rounds(say: Event, most: int) -> Iterator[int]:
+    """Each model call of a reply, by number, with the step the owner sees while it runs."""
+    for n in range(most):
+        say("step", THINKING)
+        yield n
 
 
 def _hand(c: dict[str, Any], spec: Spec) -> "Reply | dict[str, Any]":

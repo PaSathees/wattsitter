@@ -135,8 +135,6 @@ header.topbar > .agent { flex: none; margin-right: 6px; }
 .bubble.rich > :last-child { margin-bottom: 0; }
 .bubble.rich ul, .bubble.rich ol { padding-left: 20px; }
 .bubble.rich li + li { margin-top: 2px; }
-.step { color: var(--ink-muted); font-size: 14px; font-style: italic; }
-.step:empty { display: none; }
 .chat .card { margin: 0; }
 .draft dl, .saved dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
 .draft dt, .saved dt { color: var(--ink-muted); }
@@ -617,7 +615,20 @@ footer.msgbar { flex: none; }  /* never stretched: Home's .say is another thing 
   background: var(--ink-muted); animation: ws-blink 1.2s infinite; }
 .pending .dots i:nth-child(2) { animation-delay: 0.2s; }
 .pending .dots i:nth-child(3) { animation-delay: 0.4s; }
-.pending:has([sse-swap="text"]:not(:empty)) .dots { display: none; }
+.pending:has([sse-swap="text"]:not(:empty)) .dots, .pending:has(.steps li) .dots { display: none; }
+/* the steps while it works: a green dot for each one done, a turning ring on the newest */
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.steps:not(:empty) + .dots + [sse-swap="text"]:not(:empty) { display: block; margin-top: 8px; }
+.steps li { display: flex; align-items: center; gap: 8px; color: var(--ink-muted);
+  font-size: 14px; line-height: 20px; animation: ws-rise var(--motion-base) var(--ease-out) both; }
+.steps li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--green); }
+.steps li:last-child { color: var(--ink); }
+.steps li:last-child::before { background: none; border: 2px solid var(--green);
+  border-right-color: transparent; animation: ws-spin 0.8s linear infinite; }
+.pending:has([sse-swap="text"]:not(:empty)) .steps li:last-child { color: var(--ink-muted); }
+.pending:has([sse-swap="text"]:not(:empty)) .steps li:last-child::before { animation: none;
+  border: 0; background: var(--green); }  /* its words are coming: every step is done */
 .listening-note { display: flex; align-items: center; gap: 8px; }
 .wave { display: inline-flex; align-items: center; gap: 3px; height: 16px; }
 .wave i { display: block; flex: none; width: 3px; height: 100%; border-radius: 2px;

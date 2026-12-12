@@ -178,7 +178,8 @@ def test_an_answer_shows_its_bold_and_lists_and_the_owners_text_stays_as_typed(h
     done = flat(ask(c, said("On now:\n- **Desk 2:** on"), text="List **all**"))
     assert "<p>On now:</p><ul><li><strong>Desk 2:</strong> on</li></ul>" in done
     page = flat(c.get("/ask").text)
-    assert '<div class="bubble agent rich" data-say>' in page and "<strong>Desk 2:</strong>" in page
+    assert "<strong>Desk 2:</strong>" in page
+    assert '<div class="bubble agent rich" data-say="On now: Desk 2: on.">' in page  # read aloud
     assert "List **all**" in page  # the owner's own words: never turned into HTML
 
 

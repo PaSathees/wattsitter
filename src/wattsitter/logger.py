@@ -94,17 +94,26 @@ def poll_all(plugs: dict[str, str], ts_utc: str, *, timeout_s: float = TIMEOUT_S
 
 def run(
     db_path: str | Path, plugs: dict[str, str], *, rounds: int | None = None,
-    sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.time,
+    sleep: Callable[[float], object] = time.sleep, clock: Callable[[], float] = time.time,
+    stopped: Callable[[], bool] = lambda: False,
 ) -> None:  # fmt: skip
-    """Read every plug on each whole minute, forever (or `rounds` times, for tests)."""
+    """Read every plug on each whole minute, until asked to stop (or `rounds` times, for
+    tests). A stop that comes while it waits ends it there, with energy.db closed."""
     db, tick, done = open_db(db_path), 0.0, 0
-    while rounds is None or done < rounds:
-        tick = max(tick + INTERVAL_S, (clock() // INTERVAL_S + 1) * INTERVAL_S)
-        sleep(max(0.0, tick - clock()))
-        ts_utc = datetime.fromtimestamp(tick, UTC).isoformat()
-        rows = poll_all(plugs, ts_utc)
-        with db:
-            db.executemany(INSERT, rows)
-        failed = [r[1] for r in rows if r[ERROR]]
-        print(ts_utc, f"ok={len(rows) - len(failed)}", f"failed={failed}", flush=True)
-        done += 1
+    try:
+        while (rounds is None or done < rounds) and not stopped():
+            tick = max(tick + INTERVAL_S, (clock() // INTERVAL_S + 1) * INTERVAL_S)
+            sleep(max(0.0, tick - clock()))
+            if stopped():
+                break  # no half minute
+            ts_utc = datetime.fromtimestamp(tick, UTC).isoformat()
+            rows = poll_all(plugs, ts_utc)
+            with db:
+                db.executemany(INSERT, rows)
+            failed = [r[1] for r in rows if r[ERROR]]
+            print(ts_utc, f"ok={len(rows) - len(failed)}", f"failed={failed}", flush=True)
+            done += 1
+    finally:
+        db.close()
+    if stopped():
+        print("Stopped.", flush=True)

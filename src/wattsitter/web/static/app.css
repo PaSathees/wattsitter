@@ -121,7 +121,7 @@ header.topbar .who { align-items: stretch; gap: 0; }  /* not the centred .who of
 header.topbar .who span { display: block; }  /* one line, cut with "..." (F2) */
 header.topbar > .agent { flex: none; margin-right: 6px; }
 #speak .on { display: none; }
-#speak[aria-pressed="true"] { color: var(--green); }
+#speak[aria-pressed="true"] { color: var(--green); background: var(--green-tint); }
 #speak[aria-pressed="true"] .on { display: inline; }
 .menu { position: relative; }
 .menu form { position: absolute; right: 4px; top: 48px; z-index: 2; background: var(--surface);

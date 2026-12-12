@@ -3,8 +3,10 @@
 import argparse
 import ipaddress
 import os
+import signal
 import socket
 import sqlite3
+import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -69,7 +71,8 @@ def main(
 
     cfg = config.load(args.config)
     if args.command == "log":  # the logger: no app.db, nothing but readings
-        logger.run(cfg.energy_db, cfg.plugs)
+        stop = on_stop()
+        logger.run(cfg.energy_db, cfg.plugs, sleep=stop.wait, stopped=stop.is_set)
         return 0
     db = store.connect(cfg.app_db)
     site_id = store.add_site(db, name=cfg.site, tz=cfg.tz)
@@ -97,7 +100,9 @@ def main(
     if args.command in ("watch", "run"):
         model, sender = _llm(db, cfg, site_id, step), _sender(cfg, publish)
         if args.command == "run":
-            return show_run(db, cfg, site_id=site_id, model=model, sender=sender)
+            stop = on_stop()
+            return show_run(db, cfg, site_id=site_id, model=model, sender=sender,
+                            sleep=stop.wait, stopped=stop.is_set)  # fmt: skip
         return show_watch(db, cfg, site_id=site_id, model=model, sender=sender)
     if args.command == "replay":
         model = _step(step) if args.look else None
@@ -462,12 +467,23 @@ def show_watch(
     return 0
 
 
+def on_stop() -> threading.Event:
+    """A flag that Docker's stop (SIGTERM) raises. A service is PID 1 in its container, and
+    PID 1 ignores SIGTERM unless the program handles it, so Docker waited 10 s and killed
+    it. Waiting on the flag ends at once when it is raised."""
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    return stop
+
+
 def show_run(
     db: Connection, cfg: Config, *, site_id: int, model: llm.Llm | None,
     sender: jobs.Sender | None, rounds: int | None = None,
-    sleep: Callable[[float], None] = time.sleep, names_ok: Callable[[], bool] | None = None,
+    sleep: Callable[[float], object] = time.sleep, names_ok: Callable[[], bool] | None = None,
+    stopped: Callable[[], bool] = lambda: False,
 ) -> int:  # fmt: skip
-    """Run the due jobs every minute, for good (the jobs service). Prints only what is new.
+    """Run the due jobs every minute until asked to stop (the jobs service). Prints only
+    what is new. A stop lets the pass that is running finish.
 
     With a model, it also checks each minute that names resolve. After DNS_FAILS_MAX failed
     minutes in a row it exits (code 3), so Docker restarts it with the host's DNS as it is
@@ -477,7 +493,7 @@ def show_run(
     print(f"Running every {RUN_EVERY} s. {'' if model else NO_KEY} {'' if sender else NO_HUB}")
     check = names_ok or names_resolve
     done = failed = 0
-    while rounds is None or done < rounds:
+    while (rounds is None or done < rounds) and not stopped():
         if model is not None:
             failed = 0 if check() else failed + 1
             if failed >= DNS_FAILS_MAX:
@@ -493,6 +509,8 @@ def show_run(
             print(f"Pass failed, trying again in {RUN_EVERY} s: {type(err).__name__}: {err}")
         done += 1
         sleep(RUN_EVERY)
+    if stopped():
+        print("Stopped.")  # after its pass: nothing is cut off half way
     return 0
 
 

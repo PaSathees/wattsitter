@@ -130,3 +130,29 @@ def test_a_tap_on_send_or_the_mic_keeps_the_box_in_focus():
     so the tab bar came back, the bar moved up, and the tap missed Send."""
     assert 'form.querySelectorAll("button").forEach' in CHAT_JS
     assert '.addEventListener("mousedown", (e) => e.preventDefault())' in CHAT_JS
+
+
+def _block(start):
+    """A handler's body in chat.js, from its first line to its closing line."""
+    return CHAT_JS[CHAT_JS.index(start) :].split("\n  });")[0]
+
+
+def test_read_aloud_keeps_a_number_with_a_point_whole():
+    """Splitting at every "." read "1.2 kg" as "1" and "2 kg". Pieces end at a sentence end
+    or a line, using the very pattern chat.js uses."""
+    js = re.search(r"text\.split\(/(.+?)/\)", CHAT_JS)
+    assert js
+    said = "Uses 1.2 kg a month. Off at 23:00!\nOn at 06:00\n\nThat is all."
+    parts = [p.strip() for p in re.split(js.group(1), said) if p.strip()]
+    assert parts == ["Uses 1.2 kg a month.", "Off at 23:00!", "On at 06:00", "That is all."]
+
+
+def test_read_aloud_reads_a_list_line_by_line():
+    """textContent joined list items with no space ("26 WTV"); innerText keeps the lines."""
+    assert "say(said.innerText)" in CHAT_JS and "said.textContent" not in CHAT_JS
+
+
+def test_the_mic_and_a_new_message_stop_a_reply_being_read():
+    """The mic heard the reply being read; an old reply talked over a new question."""
+    assert "voice.cancel()" in _block('mic.addEventListener("click"')
+    assert re.search(r'form\.addEventListener\("submit", \(\) => \{[^}]*voice\.cancel\(\)', CHAT_JS)

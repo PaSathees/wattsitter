@@ -141,8 +141,9 @@
     if (text === last) return;
     last = text;
     voice.cancel();
-    // short pieces: some browsers stop a long one part way
-    for (const part of text.match(/[^.!?\n]+[.!?]*/g) || []) {
+    // short pieces, as some browsers stop a long one part way: a line, or a sentence that
+    // ends at ".", "!" or "?" before a space, so "1.2 kg" stays whole
+    for (const part of text.split(/\n+|(?<=[.!?])\s+/)) {
       if (!part.trim()) continue;
       const u = new SpeechSynthesisUtterance(part.trim());
       if (best) { u.voice = best; u.lang = best.lang; }
@@ -163,11 +164,12 @@
       try { localStorage.setItem("wattsitter-speak", on ? "1" : "0"); } catch (_) {}
       if (on) { woken = true; last = ""; say("Replies will be read aloud."); } else voice.cancel();
     });
+    form.addEventListener("submit", () => { voice.cancel(); });  // a new question: hush
     document.body.addEventListener("htmx:load", (e) => {  // a finished reply arrived
       const el = e.detail.elt;
       if (!on || el === document.body || !el.querySelector) return;
       const said = el.matches("[data-say]") ? el : el.querySelector("[data-say]");
-      if (said) say(said.textContent);
+      if (said) say(said.innerText);  // with a line per list item, not "26 WTV"
     });
   }
 
@@ -242,6 +244,7 @@
   mic.addEventListener("click", () => {
     wake();
     if (ear) { stop(); return; }
+    if (voice) voice.cancel();  // or the mic hears the reply being read
     before = box.value;
     mic.classList.add("listening");
     mic.setAttribute("aria-label", "Stop listening");

@@ -62,3 +62,23 @@ def test_finding_asks_each_address_and_keeps_the_tasmota_plugs(plug):
 def test_the_home_network_is_this_machines_24():
     net = tasmota.home_network()
     assert isinstance(net, ipaddress.IPv4Network) and net.prefixlen == 24
+
+
+def test_a_stop_while_waiting_ends_the_loop_and_closes_the_database(plug, tmp_path, capsys,
+                                                                     monkeypatch):  # fmt: skip
+    """Docker stops the logger with SIGTERM: it ends at the next wait, with no half
+    minute read, and closes energy.db first."""
+    now, stop, opened = [1_000_030.0], [False], []
+    real = logger.open_db
+    monkeypatch.setattr(logger, "open_db", lambda path: opened.append(real(path)) or opened[0])
+
+    def sleep(s):
+        now[0] += s
+        stop[0] = len(capsys.readouterr().out) > 0  # asked to stop after the first round
+
+    logger.run(tmp_path / "energy.db", {"Plug-7": plug.ip}, sleep=sleep, clock=lambda: now[0],
+               stopped=lambda: stop[0])  # fmt: skip
+    n = sqlite3.connect(tmp_path / "energy.db").execute("SELECT count(*) FROM readings")
+    assert n.fetchone()[0] == 1 and "Stopped" in capsys.readouterr().out
+    with pytest.raises(sqlite3.ProgrammingError):
+        opened[0].execute("SELECT 1")  # closed

@@ -123,6 +123,11 @@ def test_your_side_of_a_chat_is_on_the_right():
     assert you and "flex-direction: row-reverse" in you.group()
     body = re.search(r"\.turn\.you \.turn-body \{[^}]*\}", CSS)
     assert body and "align-items: flex-end" in body.group()
+    # every bubble in a chat is set to the left ("align-self", which beats align-items), so
+    # your bubble needs its own rule after that one, or it sits left under "You" on the right
+    every = CSS.index(".turn-body > .bubble {")
+    yours = re.search(r"\.turn-body > \.bubble\.owner \{[^}]*\}", CSS)
+    assert yours and yours.start() > every and "align-self: flex-end" in yours.group()
 
 
 def test_a_tap_on_send_or_the_mic_keeps_the_box_in_focus():

@@ -601,7 +601,7 @@ footer.msgbar { flex: none; }  /* never stretched: Home's .say is another thing 
 .turn.you { flex-direction: row-reverse; padding-left: 44px; }
 .turn.you .turn-body { align-items: flex-end; }
 .turn.you .by { justify-content: flex-end; }
-.turn-body > .bubble.owner { border-radius: var(--radius-lg) 4px var(--radius-lg) var(--radius-lg); }
+.turn-body > .bubble.owner { align-self: flex-end; border-radius: var(--radius-lg) 4px var(--radius-lg) var(--radius-lg); }
 .joined { display: flex; align-items: center; gap: 6px; margin: 0 0 0 44px; }
 .joined b { color: var(--ink); }
 .chat > .card, .chat > .starters { margin-left: 44px; }  /* under the words, like a post's card */

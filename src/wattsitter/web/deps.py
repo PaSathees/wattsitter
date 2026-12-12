@@ -156,6 +156,12 @@ def clock() -> datetime:
     return datetime.now(UTC)
 
 
+def voice_tok(key: str) -> str:
+    """The message bar's token for /voice, or "" when the hub has no voice: then the page
+    reads replies in the phone's own voice."""
+    return notify.token(key, "voice") if config.voice() else ""
+
+
 def stepper() -> StepSend | None:
     """The model, for the setup chat. None without ANTHROPIC_API_KEY."""
     return llm.claude_step(anthropic.Anthropic()) if os.environ.get("ANTHROPIC_API_KEY") else None

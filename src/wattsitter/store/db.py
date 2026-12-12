@@ -286,8 +286,10 @@ CREATE TABLE IF NOT EXISTS settings (
 
 
 def open_app(path: str | Path) -> sqlite3.Connection:
-    """Open app.db as it is, with no schema change: for each web request."""
-    db = sqlite3.connect(path)
+    """Open app.db as it is, with no schema change: for each web request. FastAPI may run
+    one request's steps on different worker threads, so any thread may use it; a request
+    still uses its own connection one step at a time."""
+    db = sqlite3.connect(path, check_same_thread=False)
     db.execute("PRAGMA foreign_keys = ON")
     db.execute("PRAGMA busy_timeout = 5000")
     return db

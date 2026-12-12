@@ -1,9 +1,10 @@
 {#- The message bar at a chat's foot: read aloud, the mic, the box and Send. base: where
-    it posts; hint: the placeholder; tok: the form's token. chat.js runs it and shows read
-    aloud and the mic only where the browser can do them. -#}
+    it posts; hint: the placeholder; tok: the form's token; voice: the token for the hub's
+    voice, "" when it has none (ADR-015). chat.js runs it and shows read aloud and the mic
+    only where they can work. -#}
 <footer class="msgbar">
   <p class="listening-note" id="heard" hidden><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Listening. Pauses are fine. Tap stop when done.</p>
-  <form hx-post="{{ base }}/say" hx-target="#chat" hx-swap="beforeend">
+  <form hx-post="{{ base }}/say" hx-target="#chat" hx-swap="beforeend"{% if voice %} data-voice="{{ voice }}"{% endif %}>
     <input type="hidden" name="tok" value="{{ tok }}">
     <button type="button" class="round" id="speak" aria-pressed="false" aria-label="Read replies aloud" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/></svg></button>

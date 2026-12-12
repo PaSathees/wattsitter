@@ -317,3 +317,49 @@ def test_ntfy_has_the_code_injection_fix():
 def test_the_image_has_no_pip():
     """The app installs with uv and never runs pip; the base image's pip had 6 known holes."""
     assert "pip uninstall -y pip" in (ROOT / "Dockerfile").read_text()
+
+
+# --- the hub's voice (ADR-015)
+
+VOICE_IMAGE = (ROOT / "voice" / "Dockerfile").read_text()
+VOICE_LOCK = (ROOT / "voice" / "requirements.txt").read_text()
+
+
+def test_the_voice_is_on_its_own_network_and_only_the_hub_can_reach_it():
+    """Like ntfy (S17): never on the host network, and its port only on 127.0.0.1, so
+    neither the home network nor the phone can use it."""
+    v = _service("voice")
+    assert "network_mode" not in v and 'ports: ["127.0.0.1:8095:5000"]' in v
+
+
+def test_the_voice_has_no_extra_powers_and_limits():
+    v = _service("voice")
+    assert "cap_drop: [ALL]" in v and "no-new-privileges:true" in v and "read_only: true" in v
+    assert "mem_limit:" in v and "pids_limit:" in v and "env_file" not in v  # no API key
+
+
+def test_the_voice_image_is_pinned_to_the_byte():
+    """The same Piper, the same packages under it and the same voice file every build:
+    a digest, a version and checksums for each."""
+    assert re.search(r"^FROM python:\S+@sha256:[0-9a-f]{64}$", VOICE_IMAGE, re.M)
+    assert "--require-hashes -r /tmp/requirements.txt" in VOICE_IMAGE
+    packages = re.findall(r"^(\S+)==\S+ \\$", VOICE_LOCK, re.M)
+    assert "piper-tts" in packages and "onnxruntime" in packages
+    assert len(packages) == len(re.findall(r"^\S", VOICE_LOCK.split("\n", 2)[2], re.M))
+    files = re.findall(r"ADD --checksum=sha256:[0-9a-f]{64} --chmod=644 (\S+)", VOICE_IMAGE)
+    assert len(files) == 2 and all("/resolve/5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7/" in f
+                                   for f in files)  # fmt: skip
+    assert "pip uninstall -y pip" in VOICE_IMAGE
+
+
+def test_the_voice_can_open_its_own_folder():
+    """ADD makes a missing folder that only root can open, and the voice runs as you: it
+    restarted for ever with "Permission denied" (CI, 2026-12-12)."""
+    made = VOICE_IMAGE.index("RUN mkdir -m 755 /voices")
+    assert made < VOICE_IMAGE.index("\nADD ") and VOICE_IMAGE.count("--chmod=644") == 2
+
+
+def test_the_web_app_finds_the_voice_and_it_can_be_turned_off():
+    """On by default, on the hub's own 127.0.0.1; WATTSITTER_VOICE= (empty) in .env turns
+    it off, and the phone's own voice reads instead."""
+    assert 'WATTSITTER_VOICE: "${WATTSITTER_VOICE-http://127.0.0.1:8095}"' in _service("web")

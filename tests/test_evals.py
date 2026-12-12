@@ -141,8 +141,18 @@ def ids(*groups):
 
 
 # the slow cases run apart, so each group gets its own worker
+ASKS = ids(evals.ASKS)
+# Each group runs as one test, under the 60 s guard for a hung test. The Assistant's cases
+# build a house each and took 45 s or more on CI, so they run in two halves.
 GROUPS = {"housemate": (*ids(evals.LIVE), evals.SETUP_ID), "plans": ids(evals.PLANS),
-          "asks": ids(evals.ASKS), "reviews": ids(evals.REVIEWS)}  # fmt: skip
+          "asks": ASKS[: len(ASKS) // 2], "asks, second half": ASKS[len(ASKS) // 2 :],
+          "reviews": ids(evals.REVIEWS)}  # fmt: skip
+
+
+def test_the_groups_hold_every_case_once():
+    every = ids(evals.LIVE, evals.PLANS, evals.ASKS, evals.REVIEWS) + (evals.SETUP_ID,)
+    held = [i for g in GROUPS.values() for i in g]
+    assert sorted(held) == sorted(every) and len(set(held)) == len(held)
 
 
 @pytest.fixture

@@ -113,8 +113,9 @@ def describe(t: Timer) -> str:
 
 def change_words(was: str, becomes: str) -> str:
     """A change as the owner reads it: 'Off at 01:00 → Off at 23:30'. Only the new part
-    when there was nothing before, such as 'Switch it off at the wall'."""
-    return f"{was} → {becomes}" if was else becomes
+    when there was nothing before, such as 'Switch it off at the wall'. A no-break space
+    before the arrow, so a line never starts with it."""
+    return f"{was}\u00a0→ {becomes}" if was else becomes
 
 
 def day_bits(days: str) -> str | None:

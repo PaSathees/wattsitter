@@ -144,11 +144,13 @@ def _block(start):
 
 def test_read_aloud_keeps_a_number_with_a_point_whole():
     """Splitting at every "." read "1.2 kg" as "1" and "2 kg". Pieces end at a sentence end
-    or a line, using the very pattern chat.js uses."""
-    js = re.search(r"text\.split\(/(.+?)/\)", CHAT_JS)
+    or a line, using the very pattern chat.js uses. No lookbehind: Safari before 16.4 does
+    not know it, and the whole of chat.js failed to load there."""
+    assert "(?<" not in CHAT_JS
+    js = re.search(r"text\.match\(/(.+?)/gm\)", CHAT_JS)
     assert js
     said = "Uses 1.2 kg a month. Off at 23:00!\nOn at 06:00\n\nThat is all."
-    parts = [p.strip() for p in re.split(js.group(1), said) if p.strip()]
+    parts = [p.strip() for p in re.findall(js.group(1), said, re.M) if p.strip()]
     assert parts == ["Uses 1.2 kg a month.", "Off at 23:00!", "On at 06:00", "That is all."]
 
 
@@ -185,8 +187,38 @@ def test_every_animation_has_its_keyframes():
 
 
 def test_the_wait_shows_each_step_with_the_current_one_moving():
-    """Steps pile up as a list in the waiting bubble: the newest turns, the rest are done."""
+    """Steps pile up as a list in the waiting bubble: the newest turns, the rest are done.
+    The whole list comes each time, so a reconnect that sends it again shows it once."""
     reply = (WEB / "templates" / "_reply.html").read_text()
-    assert '<ol class="steps" sse-swap="step" hx-swap="beforeend"></ol>' in reply
+    assert '<ol class="live-steps" sse-swap="step" hx-swap="innerHTML"></ol>' in reply
     assert "note=step" not in reply  # no longer squeezed beside the name
-    assert re.search(r"\.steps li:last-child::before \{[^}]*animation: ws-spin", CSS)
+    assert re.search(r"\.live-steps li:last-child::before \{[^}]*animation: ws-spin", CSS)
+
+
+def test_the_live_steps_leave_the_run_pages_steps_alone():
+    """The chat's list was first called .steps, the run page's card's class, and its rule
+    took that card's padding away."""
+    assert len(re.findall(r"^\.steps \{", CSS, re.M)) == 1  # the run page's own
+
+
+def test_a_new_step_moves_nothing():
+    """The ring was 4 px wider than a done dot (its border outside), so text shifted; the
+    dots were 1 px taller than a step line, so the bubble shrank at the first step; the
+    ring sits by the first line of a long step."""
+    dot = re.search(r"\.live-steps li::before \{[^}]*\}", CSS)
+    assert dot and "box-sizing: border-box" in dot.group() and "margin-top: 5px" in dot.group()
+    line = re.search(r"\.live-steps li \{[^}]*\}", CSS)
+    assert (
+        line and "line-height: 20px" in line.group() and "align-items: flex-start" in line.group()
+    )
+    dots = re.search(r"\.pending \.dots \{[^}]*\}", CSS)  # a block, not on a text line
+    assert dots and "display: flex" in dots.group() and "height: 20px" in dots.group()
+
+
+def test_every_hint_fits_beside_the_speaker_and_the_mic():
+    """At 320 px the box has room for about 14 letters ("Ask Wattsitter"); a longer hint,
+    like "Ask about MacBook charger", was cut off with no dots."""
+    code = "\n".join((WEB / f).read_text() for f in ("chat.py", "timeline.py"))
+    hints = re.findall(r'"hint": (?:f?"([^"]*)"(?: if \w+ else "([^"]*)")?)', code)
+    found = [h for pair in hints for h in pair if h]
+    assert len(found) >= 3 and all(len(h) <= len("Ask Wattsitter") for h in found), found

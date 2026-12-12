@@ -31,10 +31,11 @@ def test_describe(timer, words):
 
 
 def test_a_change_reads_old_then_an_arrow_then_new():
+    """A no-break space before the arrow: a line never starts with it."""
     assert change_words("Off at 01:00, every day", "Off at 23:30, every day") == (
-        "Off at 01:00, every day → Off at 23:30, every day"
+        "Off at 01:00, every day\u00a0→ Off at 23:30, every day"
     )
     assert change_words("No timer", "Off at 23:00, on at 06:00, every day") == (
-        "No timer → Off at 23:00, on at 06:00, every day"
+        "No timer\u00a0→ Off at 23:00, on at 06:00, every day"
     )
     assert change_words("", "Switch it off at the wall") == "Switch it off at the wall"

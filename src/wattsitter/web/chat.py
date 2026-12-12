@@ -141,7 +141,7 @@ def setup_page(request: Request, plug: str, cfg: Cfg, key: Secret, now: Now,
     return pages.TemplateResponse(request, "chat.html", {
         **_view(cfg, db, plug, mac, chat, key), "title": f"Teach: {name}", "page": "setup",
         "back": f"/devices/{plug}", "back_label": f"Back to {name}", "animal": "assistant",
-        "heading": "Teach it something new", "hint": "Tell it about this device",
+        "heading": "Teach it something new", "hint": "Describe it",
         "subtitle": f"About the {name}. Saved to its card when you say so.",
         "saved": _saved(db, mac), "timers": _timers(db, mac),
         "turns": turns, "waiting": turns[-1].role == "owner"})  # fmt: skip
@@ -291,13 +291,15 @@ def stream(news: Iterator[Event], view: dict[str, Any]) -> StreamingResponse:
 
 
 def sse(news: Iterator[Event], view: dict[str, Any]) -> Iterator[str]:
-    """Events as Server-Sent Events. A "step" is one line of the list the owner watches while
-    waiting (the same step twice in a row shows once); "done" carries the answer, rendered."""
-    last = ""
+    """Events as Server-Sent Events. A "step" sends the list of steps so far, the owner's view
+    while waiting: whole, so a reconnect that hears every event again draws it once. The same
+    step twice in a row shows once. "done" carries the answer, rendered."""
+    last, steps = "", ""
     for kind, payload in news:
         if kind == "step":
             if payload != last:
-                yield _event(kind, f"<li>{escape(payload[:1].upper() + payload[1:])}</li>")
+                steps += f"<li>{escape(payload[:1].upper() + payload[1:])}</li>"
+                yield _event(kind, steps)
             last = payload
         elif kind != "done":
             yield _event(kind, str(escape(payload)))

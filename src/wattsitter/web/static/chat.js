@@ -146,8 +146,9 @@
     last = text;
     voice.cancel();
     // short pieces, as some browsers stop a long one part way: a line, or a sentence that
-    // ends at ".", "!" or "?" before a space, so "1.2 kg" stays whole
-    for (const part of text.split(/\n+|(?<=[.!?])\s+/)) {
+    // ends at ".", "!" or "?" before a space, so "1.2 kg" stays whole. No lookbehind ("?<"):
+    // Safari before 16.4 cannot read it, and then none of this file runs.
+    for (const part of text.match(/[^\n]+?(?:[.!?](?=\s|$)|$)/gm) || []) {
       if (!part.trim()) continue;
       const u = new SpeechSynthesisUtterance(part.trim());
       if (best) { u.voice = best; u.lang = best.lang; }

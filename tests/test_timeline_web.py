@@ -149,7 +149,7 @@ def test_ask_about_this_sets_what_the_chat_is_about(client):
     got = page(c)
     assert 'href="/timeline?plug=Plug-1" aria-label="Ask about this"' in got  # Desk 2's note
     about = page(c, "/timeline?plug=Plug-1")
-    assert 'placeholder="Ask about Desk 2"' in about and 'href="/timeline?plug="' in about
+    assert 'placeholder="Ask about it"' in about and 'href="/timeline?plug="' in about
     assert store.chat(db, chat_id=1).plug_mac == "AA"  # pyright: ignore[reportOptionalMemberAccess]
     c.get("/timeline?plug=", headers={"sec-fetch-site": "cross-site"})  # from another site
     assert store.chat(db, chat_id=1).plug_mac == "AA"  # pyright: ignore[reportOptionalMemberAccess]

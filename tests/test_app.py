@@ -264,10 +264,13 @@ def test_a_message_is_saved_and_its_reply_streams(chat):
             {"type": "tool_use", "id": "t2", "name": "device", "input": {"device": "Desk 2"}}],
            [{"type": "text", "text": "Which room?"}]])  # fmt: skip
     got = events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)
-    assert got[:4] == [("step", "<li>Thinking it over</li>"),
-                       ("step", "<li>Looking at its power</li>"),
-                       ("step", "<li>Reading its card</li>"),
-                       ("step", "<li>Thinking it over</li>")]  # fmt: skip
+    one, two, three = (
+        "<li>Thinking it over</li>",
+        "<li>Looking at its power</li>",
+        "<li>Reading its card</li>",
+    )
+    assert got[:4] == [("step", one), ("step", one + two), ("step", one + two + three),
+                       ("step", one + two + three + one)]  # fmt: skip
     assert got[4] == ("text", "Which room?")
     assert got[-1][0] == "done" and 'data-say="Which room?"><p>Which room?</p></div>' in got[-1][1]
     assert [role for _, role, _ in store.turns(db, chat_id=1)] == ["agent", "owner", "agent"]
@@ -388,7 +391,8 @@ def test_a_step_said_twice_in_a_row_shows_once():
     run.finish()
     body = "".join(webchat.sse(webchat.drain(run.listen()), {}))
     steps = [d for _, d in events(body)]
-    assert steps == ["<li>Looking</li>", "<li>Thinking</li>", "<li>Looking</li>"]
+    look, think = "<li>Looking</li>", "<li>Thinking</li>"
+    assert steps == [look, look + think, look + think + look]  # the list so far, each time
 
 
 def test_a_run_tells_a_late_listener_everything_so_far():

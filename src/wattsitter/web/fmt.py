@@ -186,17 +186,18 @@ def rich(text: str) -> Markup:
     return Markup("".join(out))
 
 
-# Units as the voice says them: (pattern after a number, one, many). Longest first, so
-# "kgCO2e" is not read as "kg" and "kWh" is not read as "kW".
-UNITS = [(r"kg ?(?:of )?CO2e?", "kilogram of CO2", "kilograms of CO2"),
-         (r"kWh", "kilowatt hour", "kilowatt hours"), (r"kW", "kilowatt", "kilowatts"),
-         (r"W", "watt", "watts"), (r"kg", "kilogram", "kilograms"),
-         (r"s", "second", "seconds"), (r"min", "minute", "minutes"),
-         (r"h", "hour", "hours")]  # fmt: skip
-NUMBER = r"(\d[\d,]*(?:\.\d+)?)"
+# Units as the voice says them: (pattern after a number, the gap before it, one, many).
+# Longest first, so "kgCO2e" is not read as "kg" and "kWh" is not read as "kW". Time units
+# need a space, so "2020s" and "4h" stay as they are.
+UNITS = [(r"kg ?(?:of )?CO2e?", " ?", "kilogram of CO2", "kilograms of CO2"),
+         (r"kWh", " ?", "kilowatt hour", "kilowatt hours"),
+         (r"kW", " ?", "kilowatt", "kilowatts"), (r"W", " ?", "watt", "watts"),
+         (r"kg", " ?", "kilogram", "kilograms"), (r"s", " ", "second", "seconds"),
+         (r"min", " ", "minute", "minutes"), (r"h", " ", "hour", "hours")]  # fmt: skip
+NUMBER = r"(\d+(?:,\d{3})*(?:\.\d+)?)"  # "1,240" whole, but not the comma after "49,"
 SAID = [(re.compile(rf"\bLKR ?{NUMBER}"), r"\1 rupees"), (re.compile(r"\bCO2e\b"), "CO2"),
-        (re.compile(r" ?→ ?"), ", to "), (re.compile(r" ?· ?"), ", "),
-        (re.compile("−"), "minus ")]  # fmt: skip
+        (re.compile(r"\s?→\s?"), ", to "), (re.compile(r" ?· ?"), ", "),
+        (re.compile(r"−(?=\d)"), "minus ")]  # fmt: skip
 LIST_WORDS = 10  # a list of items this short or shorter is said as one sentence
 
 
@@ -207,14 +208,17 @@ def _unit(m: re.Match[str], one: str, many: str) -> str:
 def _said(line: str) -> str:
     """One line with its units in words and no marks."""
     line = BOLD.sub(r"\1", line).strip()
-    for pattern, one, many in UNITS:
-        line = re.sub(rf"{NUMBER} ?{pattern}\b", lambda m, a=one, b=many: _unit(m, a, b), line)
+    for pattern, gap, one, many in UNITS:
+        line = re.sub(rf"(?<![\w.,]){NUMBER}{gap}{pattern}\b",
+                      lambda m, a=one, b=many: _unit(m, a, b), line)  # fmt: skip
     for pattern, words in SAID:
         line = pattern.sub(words, line)
     return line
 
 
 def _end(line: str) -> str:
+    """The line as a whole sentence: "ok," and "this;" end in a full stop."""
+    line = line.rstrip(",;")
     return line if line[-1:] in ".!?:" else f"{line}."
 
 
@@ -235,7 +239,8 @@ def spoken(text: str) -> str:
     for raw in text.strip().splitlines():
         item = BULLET.match(raw) or NUMBERED.match(raw)
         if item:
-            items.append(_said(item[1]))
+            if said := _said(item[1]):  # an empty "- " says nothing
+                items.append(said)
             continue
         if items:
             out += _list(items)

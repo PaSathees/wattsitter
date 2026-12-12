@@ -609,15 +609,29 @@ def test_the_logger_and_the_jobs_stop_when_docker_asks(command, cfg, capsys, mon
     monkeypatch.setattr(cli, "show_run", lambda db, cfg, **kw: seen.update(kw) or 0)
     assert run(cfg, capsys, command)[0] == 0
     assert not seen["stopped"]()
-    handlers[signal.SIGTERM](signal.SIGTERM, None)
-    assert seen["stopped"]() and seen["sleep"](60) is True  # a wait ends at once
+    stop = seen["sleep"].__self__  # the flag the loop waits on
+    with stop._cond:  # SIGTERM can land while the wait holds the flag's own lock
+        handlers[signal.SIGTERM](signal.SIGTERM, None)  # and must not wait for it
+    assert seen["sleep"](5) is True and seen["stopped"]()  # a wait ends at once
 
 
-def test_docker_gives_the_jobs_a_minute_to_finish_a_pass():
-    """A pass with the housemate's model calls can take longer than Docker's 10 s."""
+def test_the_jobs_close_app_db_when_they_stop(cfg, capsys, monkeypatch):
+    opened = []
+    real = cli.store.connect
+    monkeypatch.setattr(cli.store, "connect", lambda path: opened.append(real(path)) or opened[0])
+    monkeypatch.setattr(cli, "show_run", lambda db, cfg, **kw: 0)
+    assert run(cfg, capsys, "run")[0] == 0
+    with pytest.raises(sqlite3.ProgrammingError):
+        opened[0].execute("SELECT 1")
+
+
+@pytest.mark.parametrize(("service", "grace"), [("jobs", "60s"), ("logger", "20s")])
+def test_docker_gives_each_loop_time_to_finish(service, grace):
+    """A jobs pass with the housemate's model calls, or a logger round with a slow plug
+    (5 s, then a 5 s time-out), can take Docker's whole default 10 s."""
     compose = (Path(cli.__file__).parents[2] / "compose.yaml").read_text()
-    jobs_ = re.search(r"^  jobs:.*?(?=^  \w|\Z)", compose, re.M | re.S)
-    assert jobs_ and "stop_grace_period: 60s" in jobs_.group()
+    found = re.search(rf"^  {service}:.*?(?=^  \w|\Z)", compose, re.M | re.S)
+    assert found and f"stop_grace_period: {grace}" in found.group()
 
 
 def test_the_jobs_loop_finishes_its_pass_then_stops(cfg, capsys, tmp_path):

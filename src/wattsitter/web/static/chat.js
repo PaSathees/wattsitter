@@ -114,20 +114,30 @@
     if (menu && menu.open && !menu.contains(e.target)) menu.open = false;
   });
 
-  // Read aloud. iPhones speak only after a tap on the page, so the first tap (the speaker
-  // button, Send, or any tap) starts the voice once. It must be a whole tap ("click"):
-  // an iPhone does not count pointerdown, and may skip an empty line, so it says a
-  // silent space.
+  // Read aloud, in the hub's voice when it has one (ADR-015), else in the phone's own. An
+  // iPhone plays sound only after a tap on the page, so the first tap (the speaker button,
+  // Send, or any tap) wakes both once. It must be a whole tap ("click"): an iPhone does not
+  // count pointerdown. The phone's voice says a silent space (it may skip an empty line);
+  // the hub's player plays a moment of silence, and then every reply plays through it.
   const speak = document.getElementById("speak");
   const voice = "speechSynthesis" in window ? window.speechSynthesis : null;
+  const hub = form.dataset.voice || "";  // the token for /voice; "" when the hub has none
+  const player = hub ? new Audio() : null;
+  const VOICE_WAIT_MS = 8000;  // a piece slower than this, and the phone's voice reads on
   let on = false;
   let woken = false;
   const wake = () => {
-    if (!voice || woken) return;
+    if (woken) return;
     woken = true;
-    const hush = new SpeechSynthesisUtterance(" ");
-    hush.volume = 0;
-    voice.speak(hush);
+    if (voice) {
+      const quiet = new SpeechSynthesisUtterance(" ");
+      quiet.volume = 0;
+      voice.speak(quiet);
+    }
+    if (player) {
+      player.src = "/static/hush.wav";
+      player.play().catch(() => {});
+    }
   };
   // The clearest English voice the device has: a better quality one first (Siri, Enhanced,
   // Premium, Natural), then a British one, then one on the device. Novelty voices
@@ -140,26 +150,80 @@
     const en = voice.getVoices().filter((v) => /^en([-_]|$)/i.test(v.lang));
     best = en.sort((a, b) => rank(b) - rank(a))[0] || null;
   };
-  let last = "";  // the reply said last: a redraw does not say it twice
-  const say = (text) => {
-    if (text === last) return;
-    last = text;
-    voice.cancel();
-    // short pieces, as some browsers stop a long one part way: a line, or a sentence that
-    // ends at ".", "!" or "?" before a space, so "1.2 kg" stays whole. No lookbehind ("?<"):
-    // Safari before 16.4 cannot read it, and then none of this file runs.
-    for (const part of text.match(/[^\n]+?(?:[.!?](?=\s|$)|$)/gm) || []) {
-      if (!part.trim()) continue;
-      const u = new SpeechSynthesisUtterance(part.trim());
+  // A reply in short pieces: a line, or a sentence that ends at ".", "!" or "?" before a
+  // space, so "1.2 kg" stays whole. Short, as some browsers stop a long one part way, and
+  // the hub's first piece plays while it makes the next. No lookbehind ("?<"): Safari
+  // before 16.4 cannot read it, and then none of this file runs.
+  const pieces = (text) => (text.match(/[^\n]+?(?:[.!?](?=\s|$)|$)/gm) || [])
+    .map((p) => p.trim()).filter(Boolean);
+  const phone = (parts) => {  // the phone's own voice
+    if (!voice) return;
+    for (const part of parts) {
+      const u = new SpeechSynthesisUtterance(part);
       if (best) { u.voice = best; u.lang = best.lang; }
       voice.speak(u);
     }
   };
+  const fetchPiece = (part) => {  // one piece's audio from the hub, or an error
+    const ctl = new AbortController();
+    const late = setTimeout(() => ctl.abort(), VOICE_WAIT_MS);
+    const got = fetch("/voice", { method: "POST", signal: ctl.signal,
+                                  body: new URLSearchParams({ tok: hub, text: part }) })
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.blob(); })
+      .finally(() => clearTimeout(late));
+    got.catch(() => {});  // fetched ahead, then hushed: no error left unheard
+    return got;
+  };
+  let run = 0;  // the reading now: a hush, or a new reply, ends the one before
+  let stopped = null;  // ends the wait for the piece playing now
+  const ended = () => new Promise((ok, no) => {
+    stopped = ok;
+    player.onended = ok;
+    player.onerror = no;
+  });
+  const fromHub = async (parts, mine) => {  // each piece plays while the next is fetched
+    let next = fetchPiece(parts[0]);
+    for (let i = 0; i < parts.length; i += 1) {
+      let audio;
+      try { audio = await next; } catch (_) { if (mine === run) phone(parts.slice(i)); return; }
+      if (mine !== run) return;
+      if (i + 1 < parts.length) next = fetchPiece(parts[i + 1]);
+      const url = URL.createObjectURL(audio);
+      try {
+        player.src = url;
+        await player.play();
+        await ended();
+      } catch (_) {
+        if (mine === run) phone(parts.slice(i));  // it would not play: the phone reads on
+        return;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      if (mine !== run) return;
+    }
+  };
+  const hush = () => {  // stop whatever is being read, in either voice
+    run += 1;
+    if (player) player.pause();
+    if (stopped) stopped();
+    if (voice) voice.cancel();
+  };
+  let last = "";  // the reply said last: a redraw does not say it twice
+  const say = (text) => {
+    if (text === last) return;
+    last = text;
+    hush();
+    const parts = pieces(text);
+    if (!parts.length) return;
+    if (player) fromHub(parts, run); else phone(parts);
+  };
   const show = () => { speak.setAttribute("aria-pressed", String(on)); };
-  if (voice && speak) {
+  if ((voice || player) && speak) {
     speak.hidden = false;
-    pick();
-    voice.addEventListener("voiceschanged", pick);  // some browsers load voices late
+    if (voice) {
+      pick();
+      voice.addEventListener("voiceschanged", pick);  // some browsers load voices late
+    }
     try { on = localStorage.getItem("wattsitter-speak") === "1"; } catch (_) {}
     show();
     document.addEventListener("click", wake, { capture: true, once: true });
@@ -167,9 +231,9 @@
       on = !on;
       show();
       try { localStorage.setItem("wattsitter-speak", on ? "1" : "0"); } catch (_) {}
-      if (on) { woken = true; last = ""; say("Replies will be read aloud."); } else voice.cancel();
+      if (on) { last = ""; say("Replies will be read aloud."); } else hush();
     });
-    form.addEventListener("submit", () => { wake(); voice.cancel(); });  // a new question
+    form.addEventListener("submit", () => { wake(); hush(); });  // a new question
     document.body.addEventListener("htmx:load", (e) => {  // a finished reply arrived
       const el = e.detail.elt;
       if (!on || el === document.body || !el.querySelector) return;
@@ -249,7 +313,7 @@
   mic.addEventListener("click", () => {
     wake();
     if (ear) { stop(); return; }
-    if (voice) voice.cancel();  // or the mic hears the reply being read
+    hush();  // or the mic hears the reply being read
     before = box.value;
     mic.classList.add("listening");
     mic.setAttribute("aria-label", "Stop listening");

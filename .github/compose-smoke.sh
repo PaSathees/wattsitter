@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the whole stack the way a newcomer does (example config, no .env) and check that
 # every service comes up and stays up. Used by CI; needs Linux (host networking) and free
-# ports 8765 and 8090. Run from the repo: bash .github/compose-smoke.sh
+# ports 8765, 8090 and 8095. Run from the repo: bash .github/compose-smoke.sh
 set -euo pipefail
 
 cp config.example.toml config.toml
@@ -31,13 +31,18 @@ sys.exit(0 if n else 1)
 EOF
 }
 
+speaks() {  # the hub's voice makes audio (ADR-015): a WAV file starts with RIFF
+  [ "$(curl -fsS -X POST localhost:8095/synthesize -H 'Content-Type: application/json' \
+       -d '{"text": "Hello."}' 2>/dev/null | head -c 4)" = RIFF ]
+}
+
 ready=""
 for _ in $(seq 1 30); do  # up to 150 s: the logger reads on the next whole minute
   sleep 5
   if curl -fsS localhost:8765/health >/dev/null 2>&1 \
      && curl -fsS localhost:8765/ >/dev/null 2>&1 \
      && curl -fsS localhost:8090/v1/health >/dev/null 2>&1 \
-     && [ -s data/secret ] && has_reading; then
+     && [ -s data/secret ] && has_reading && speaks; then
     ready=1
     break
   fi
@@ -52,4 +57,4 @@ if [ -z "$ready" ] || [ "$bad" -ne 0 ]; then
   echo "FAIL: ready=${ready:-no}, services down or restarting: $bad"
   exit 1
 fi
-echo "OK: logger, jobs, inbox and ntfy are up; a first reading and the secret are saved"
+echo "OK: logger, jobs, inbox, ntfy and the voice are up; a first reading and the secret are saved"

@@ -85,7 +85,7 @@ Run from the Mac, step by step; each step says what to see.
    Check: `grep -n AGENTC_ .env` shows only comment lines (a line starting `export ` or a
    space is missed by the sed: fix it by hand), and `grep -c '^WATTSITTER_DATA_DIR=/data' .env`
    prints 1.
-4. Start: `docker compose up -d --build`. Check: `docker compose ps` shows four services
+4. Start: `docker compose up -d --build`. Check: `docker compose ps` shows four services (five since ADR-015)
    up; `curl -s localhost:8765/health` says ok.
 5. Phone: `docker compose exec jobs wattsitter ping` prints the new topic. (If `.env` sets
    `WATTSITTER_TOPIC`, the topic keeps that value and the phone needs no change.) In the ntfy app,

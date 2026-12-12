@@ -16,6 +16,12 @@ updates:
     ignore:  # a new Python (3.12 to 3.13) is a choice made by hand: ortools may not have it yet
       - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: docker  # the hub's voice image (ADR-015): its base, like the app's
+    directory: /voice
+    schedule: {interval: weekly}
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: docker-compose
     directory: /
     schedule: {interval: weekly}

@@ -41,6 +41,7 @@ from wattsitter.web.deps import (
     mac_of,
     pages,
     require,
+    voice_tok,
 )
 from wattsitter.web.login import Owner
 
@@ -259,6 +260,7 @@ def _view(cfg: Config, db: Connection, plug: str, mac: str, chat: int, key: str
     draft = setup.Draft.from_json(raw, base=store.load_card(db, mac=mac)) if raw else None
     return {"plug": plug, "name": config.device(cfg, plug).name, "draft": draft,
             "tok": notify.token(key, "setup", plug), "base": f"/setup/{plug}",
+            "voice": voice_tok(key),
             "draft_tpl": "_draft.html", "turn_animal": "assistant", "log_chat": chat}  # fmt: skip
 
 

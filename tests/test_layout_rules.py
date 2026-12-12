@@ -173,8 +173,8 @@ def test_the_voice_wakes_on_a_tap_an_iphone_counts():
 
 def test_the_mic_and_a_new_message_stop_a_reply_being_read():
     """The mic heard the reply being read; an old reply talked over a new question."""
-    assert "voice.cancel()" in _block('mic.addEventListener("click"')
-    assert re.search(r'form\.addEventListener\("submit", \(\) => \{[^}]*voice\.cancel\(\)', CHAT_JS)
+    assert "hush()" in _block('mic.addEventListener("click"')
+    assert re.search(r'form\.addEventListener\("submit", \(\) => \{[^}]*hush\(\)', CHAT_JS)
 
 
 def test_every_animation_has_its_keyframes():
@@ -222,3 +222,25 @@ def test_every_hint_fits_beside_the_speaker_and_the_mic():
     hints = re.findall(r'"hint": (?:f?"([^"]*)"(?: if \w+ else "([^"]*)")?)', code)
     found = [h for pair in hints for h in pair if h]
     assert len(found) >= 3 and all(len(h) <= len("Ask Wattsitter") for h in found), found
+
+
+def test_replies_are_read_in_the_hubs_voice_when_it_has_one():
+    """ADR-015: each piece is fetched from /voice while the one before plays, through one
+    audio player that the first tap unlocks (an iPhone plays only after a tap)."""
+    assert "form.dataset.voice" in CHAT_JS and 'fetch("/voice"' in CHAT_JS
+    assert "new Audio()" in CHAT_JS and CHAT_JS.count("new Audio(") == 1  # one player
+    assert re.search(r'player\.src = "/static/hush\.wav";\s*player\.play\(\)', CHAT_JS)
+    assert (WEB / "static" / "hush.wav").read_bytes()[:4] == b"RIFF"
+
+
+def test_the_phone_voice_reads_on_when_the_hubs_fails_or_is_slow():
+    """A piece that fails, or takes over 8 s, and the rest go to the phone's own voice."""
+    assert "VOICE_WAIT_MS = 8000" in CHAT_JS and "ctl.abort()" in CHAT_JS
+    assert CHAT_JS.count("phone(parts.slice(i))") >= 2  # a failed fetch, a failed play
+
+
+def test_one_hush_stops_both_voices():
+    """The mic, a new message and the speaker button stop the hub's audio and the phone's."""
+    hush = re.search(r"const hush = \(\) => \{[^}]*\}", CHAT_JS)
+    assert hush and "player.pause()" in hush.group() and "voice.cancel()" in hush.group()
+    assert "voice.cancel()" not in CHAT_JS.replace(hush.group(), "")  # only through hush

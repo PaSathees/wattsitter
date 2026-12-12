@@ -18,6 +18,7 @@ POLICY = "; ".join((
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
+    "media-src 'self' blob:",  # the hub's voice: audio fetched, then played from memory
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

@@ -103,6 +103,12 @@ def logins() -> tuple[str, frozenset[str]]:
             frozenset(u.strip().lower() for u in users.split(",") if u.strip()))  # fmt: skip
 
 
+def voice() -> str:
+    """Where the hub's voice answers (ADR-015), from WATTSITTER_VOICE; "" when it is off,
+    and the page reads replies in the phone's own voice."""
+    return os.environ.get("WATTSITTER_VOICE", "").rstrip("/")
+
+
 def owner() -> Owner | None:
     """The phone's settings from the environment (.env). None: WATTSITTER_HUB not set."""
     if not (hub := os.environ.get("WATTSITTER_HUB", "").rstrip("/")):

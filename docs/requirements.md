@@ -62,12 +62,12 @@ In (v1):
 - Weather (Open-Meteo) as context; hour-of-week profile as the forecast
 - History and trace: every change, reason, LLM call and cost
 - Evals in CI; watch-only mode trial
+- Read aloud in one voice made on the hub (Piper, offline), the phone's own voice as the fallback (ADR-015)
 
 Later:
 - Forecast models with weather features (E2); small local model on the hub (E3); fine-tune (E5)
 - MQTT, Modbus and OPC UA adapters (E1)
 - Emission factor revision by document upload; hourly carbon intensity, if available for LK
-- Voice for chat
 - Auto access level (writes without approval) for low-risk devices
 - (v2) Load test with 100 simulated plugs (was NFR-15)
 - Multiple sites and users; a temperature sensor for comfort

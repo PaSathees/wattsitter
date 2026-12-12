@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 
 import pytest
 
@@ -78,3 +79,17 @@ def test_timer_slot_must_be_1_to_16(home):
     for bad in (0, 17):
         with pytest.raises(sqlite3.IntegrityError):
             home.execute(add, (bad,))
+
+
+def test_a_web_request_may_use_app_db_on_another_thread(tmp_path):
+    """FastAPI runs each step of one request on any free worker thread: the login check
+    may read app.db on another thread than the one that opened it. Overlapping requests,
+    like the hub's voice, made that a 500."""
+    store.connect(tmp_path / "app.db").close()
+    db = store.open_app(tmp_path / "app.db")
+    seen = []
+    worker = threading.Thread(target=lambda: seen.append(db.execute("SELECT 1").fetchone()))
+    worker.start()
+    worker.join()
+    db.close()
+    assert seen == [(1,)]

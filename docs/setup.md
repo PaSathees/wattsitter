@@ -4,7 +4,7 @@ Six steps, about 20 minutes. Everything runs in Docker on one always-on computer
 
 ```
 smart plugs (Wi-Fi) ──► the hub: docker compose ──► your phone (ntfy app)
-                         logger · jobs · web · ntfy
+                         logger · jobs · web · ntfy · voice
 ```
 
 ## What you need
@@ -56,7 +56,7 @@ mkdir -p data/ntfy
 docker compose up -d
 ```
 
-This starts four services:
+This starts five services:
 
 | Service | Does |
 |---|---|
@@ -64,6 +64,7 @@ This starts four services:
 | `jobs` | Every minute: signals, the housemate, messages. Learns each plug's usual week daily |
 | `web` | The web app at `http://<the hub>:8765` |
 | `ntfy` | Sends messages to your phone |
+| `voice` | Reads chat replies aloud in one voice on every phone, made on the hub ([ADR-015](adr/015-hub-voice.md)). Set `WATTSITTER_VOICE=` (empty) in `.env` to turn it off: then the phone's own voice reads |
 
 ## 6. Connect your phone
 
@@ -141,6 +142,7 @@ Run `docker compose up -d`, then `wattsitter ping` again. In the ntfy app, subsc
 - **The pages need your login**: your Tailscale login or your password. With neither set in `.env`, they are open to your network, and nothing can be written to a plug.
 - **ntfy is open to your network.** Anyone on it can read your messages if they learn the topic, which is made from the hub's secret, so it is hard to guess.
 - A button's address only works with its signed token: a guessed address does nothing.
+- **The voice only hears the hub.** Its port is on the hub's own 127.0.0.1, and it never goes on the internet: reply text for read aloud stays at home.
 - On iPhone, ntfy.sh only relays a message id to wake the app; the text comes from the hub.
 - The housemate's prompts never contain IP or MAC addresses. ntfy never sees your API key, the secret or your readings: it has its own folder.
 - The full threat model and the findings are in [SECURITY.md](../SECURITY.md).

@@ -38,6 +38,7 @@ from wattsitter.web.deps import (
     pages,
     require,
     toast_url,
+    voice_tok,
 )
 from wattsitter.web.login import Owner
 
@@ -337,6 +338,7 @@ def chat_view(db: Connection, chat_id: int, key: str) -> dict[str, Any]:
     except (KeyError, TypeError, ValueError):  # a draft from an older version: drop it
         draft = None
     return {"draft": draft, "draft_tpl": "_ask_any.html", "tok": notify.token(key, "ask"),
+            "voice": voice_tok(key),
             "base": BASE, "turn_animal": "assistant", "joins": True,
             "log_chat": chat_id}  # fmt: skip
 

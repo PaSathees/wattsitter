@@ -42,6 +42,23 @@ services:
     # --no-access-log: the phone's button links hold tokens, kept out of `docker logs`.
     entrypoint: ["uvicorn", "wattsitter.app:app", "--host", "0.0.0.0", "--port", "8765",
                  "--no-proxy-headers", "--no-access-log"]
+    environment:  # the hub's voice; WATTSITTER_VOICE= (empty) in .env turns it off
+      WATTSITTER_VOICE: "${WATTSITTER_VOICE-http://127.0.0.1:8095}"
+
+  voice:  # replies read aloud in one natural voice on every phone (ADR-015): Piper, offline
+    build: voice
+    image: wattsitter-voice:local
+    # Its own network, like ntfy (S17), and its port only on the hub's own 127.0.0.1: the
+    # web app reaches it there; the home network and the phone cannot.
+    ports: ["127.0.0.1:8095:5000"]
+    restart: unless-stopped
+    user: "${WATTSITTER_UID:-1000}:${WATTSITTER_GID:-1000}"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true  # its voice is in the image: it downloads nothing and keeps nothing
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    pids_limit: 64
 
   ntfy:  # push messages to the phone, on port 8090; iOS gets only a message id via ntfy.sh
     # 2.22.0 fixed a critical hole (SECURITY.md); pinned by digest, Dependabot updates it

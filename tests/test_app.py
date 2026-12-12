@@ -264,9 +264,15 @@ def test_a_message_is_saved_and_its_reply_streams(chat):
             {"type": "tool_use", "id": "t2", "name": "device", "input": {"device": "Desk 2"}}],
            [{"type": "text", "text": "Which room?"}]])  # fmt: skip
     got = events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)
-    assert got[:2] == [("step", "looking at its power"), ("step", "reading its card")]
-    assert got[2] == ("text", "Which room?")
-    assert got[-1][0] == "done" and "data-say><p>Which room?</p></div>" in got[-1][1]
+    one, two, three = (
+        "<li>Thinking it over</li>",
+        "<li>Looking at its power</li>",
+        "<li>Reading its card</li>",
+    )
+    assert got[:4] == [("step", one), ("step", one + two), ("step", one + two + three),
+                       ("step", one + two + three + one)]  # fmt: skip
+    assert got[4] == ("text", "Which room?")
+    assert got[-1][0] == "done" and 'data-say="Which room?"><p>Which room?</p></div>' in got[-1][1]
     assert [role for _, role, _ in store.turns(db, chat_id=1)] == ["agent", "owner", "agent"]
     found = store.chat(db, chat_id=1)
     assert found is not None and [a for a, _ in found.reads] == [
@@ -301,7 +307,7 @@ def test_a_reload_while_answered_shows_the_answer_without_a_model_call(chat):
     web.app.dependency_overrides[web.stepper] = lambda: None
     ((kind, html),) = events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)
     assert kind == "done" and html.startswith('<div class="turn">')
-    assert '<div class="bubble agent rich" data-say><p>Which room?</p></div>' in html
+    assert '<div class="bubble agent rich" data-say="Which room?"><p>Which room?</p></div>' in html
     assert "<b>Wattsitter</b>" in html
 
 
@@ -376,6 +382,17 @@ def test_a_second_stream_joins_the_run_in_progress_and_pays_once(chat):
     finally:
         webchat.RUNS.clear()
     assert got[0] == ("text", "Which ") and "Which room?" in got[-1][1]
+
+
+def test_a_step_said_twice_in_a_row_shows_once():
+    run = webchat.Run()
+    for step in ("looking", "looking", "thinking", "looking"):
+        run.put(("step", step))
+    run.finish()
+    body = "".join(webchat.sse(webchat.drain(run.listen()), {}))
+    steps = [d for _, d in events(body)]
+    look, think = "<li>Looking</li>", "<li>Thinking</li>"
+    assert steps == [look, look + think, look + think + look]  # the list so far, each time
 
 
 def test_a_run_tells_a_late_listener_everything_so_far():

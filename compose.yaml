@@ -28,6 +28,7 @@ services:
   logger:  # one reading from every plug each minute, into energy.db
     <<: *wattsitter
     command: ["log"]
+    stop_grace_period: 20s  # a round with a slow plug (5 s, then a 5 s time-out) can take 10 s
 
   jobs:  # signals, the housemate, messages: every minute, each job on its own timetable
     <<: *wattsitter

@@ -123,6 +123,11 @@ def test_your_side_of_a_chat_is_on_the_right():
     assert you and "flex-direction: row-reverse" in you.group()
     body = re.search(r"\.turn\.you \.turn-body \{[^}]*\}", CSS)
     assert body and "align-items: flex-end" in body.group()
+    # every bubble in a chat is set to the left ("align-self", which beats align-items), so
+    # your bubble needs its own rule after that one, or it sits left under "You" on the right
+    every = CSS.index(".turn-body > .bubble {")
+    yours = re.search(r"\.turn-body > \.bubble\.owner \{[^}]*\}", CSS)
+    assert yours and yours.start() > every and "align-self: flex-end" in yours.group()
 
 
 def test_a_tap_on_send_or_the_mic_keeps_the_box_in_focus():
@@ -139,20 +144,81 @@ def _block(start):
 
 def test_read_aloud_keeps_a_number_with_a_point_whole():
     """Splitting at every "." read "1.2 kg" as "1" and "2 kg". Pieces end at a sentence end
-    or a line, using the very pattern chat.js uses."""
-    js = re.search(r"text\.split\(/(.+?)/\)", CHAT_JS)
+    or a line, using the very pattern chat.js uses. No lookbehind: Safari before 16.4 does
+    not know it, and the whole of chat.js failed to load there."""
+    assert "(?<" not in CHAT_JS
+    js = re.search(r"text\.match\(/(.+?)/gm\)", CHAT_JS)
     assert js
     said = "Uses 1.2 kg a month. Off at 23:00!\nOn at 06:00\n\nThat is all."
-    parts = [p.strip() for p in re.split(js.group(1), said) if p.strip()]
+    parts = [p.strip() for p in re.findall(js.group(1), said, re.M) if p.strip()]
     assert parts == ["Uses 1.2 kg a month.", "Off at 23:00!", "On at 06:00", "That is all."]
 
 
-def test_read_aloud_reads_a_list_line_by_line():
-    """textContent joined list items with no space ("26 WTV"); innerText keeps the lines."""
-    assert "say(said.innerText)" in CHAT_JS and "said.textContent" not in CHAT_JS
+def test_read_aloud_reads_the_spoken_words_of_a_reply():
+    """The page gives each reply's words to say (units in words); the shown text is a
+    fallback, read with its lines, not as textContent ("26 WTV")."""
+    assert "say(said.dataset.say || said.innerText)" in CHAT_JS
+    assert "said.textContent" not in CHAT_JS
+
+
+def test_the_voice_wakes_on_a_tap_an_iphone_counts():
+    """An iPhone speaks only after a tap that counts as one: the end of a touch, not
+    pointerdown. Woken on pointerdown, read aloud stayed silent after a page load until the
+    speaker was toggled. An empty line may not count, so it says a silent space."""
+    assert 'addEventListener("click", wake, { capture: true, once: true })' in CHAT_JS
+    assert '"pointerdown", wake' not in CHAT_JS
+    assert re.search(r'new SpeechSynthesisUtterance\(" "\);\s*\w+\.volume = 0;', CHAT_JS)
+    assert re.search(r'form\.addEventListener\("submit", \(\) => \{ wake\(\);', CHAT_JS)
 
 
 def test_the_mic_and_a_new_message_stop_a_reply_being_read():
     """The mic heard the reply being read; an old reply talked over a new question."""
     assert "voice.cancel()" in _block('mic.addEventListener("click"')
     assert re.search(r'form\.addEventListener\("submit", \(\) => \{[^}]*voice\.cancel\(\)', CHAT_JS)
+
+
+def test_every_animation_has_its_keyframes():
+    """The typing dots used ws-blink after its keyframes were cut (#44), so they stood
+    still while the owner waited."""
+    css = "\n".join(f.read_text() for f in (WEB / "static").glob("*.css"))
+    used = set(re.findall(r"animation:\s*([\w-]+)", css)) - {"none"}
+    made = set(re.findall(r"@keyframes\s+([\w-]+)", css))
+    assert used and used <= made, used - made
+
+
+def test_the_wait_shows_each_step_with_the_current_one_moving():
+    """Steps pile up as a list in the waiting bubble: the newest turns, the rest are done.
+    The whole list comes each time, so a reconnect that sends it again shows it once."""
+    reply = (WEB / "templates" / "_reply.html").read_text()
+    assert '<ol class="live-steps" sse-swap="step" hx-swap="innerHTML"></ol>' in reply
+    assert "note=step" not in reply  # no longer squeezed beside the name
+    assert re.search(r"\.live-steps li:last-child::before \{[^}]*animation: ws-spin", CSS)
+
+
+def test_the_live_steps_leave_the_run_pages_steps_alone():
+    """The chat's list was first called .steps, the run page's card's class, and its rule
+    took that card's padding away."""
+    assert len(re.findall(r"^\.steps \{", CSS, re.M)) == 1  # the run page's own
+
+
+def test_a_new_step_moves_nothing():
+    """The ring was 4 px wider than a done dot (its border outside), so text shifted; the
+    dots were 1 px taller than a step line, so the bubble shrank at the first step; the
+    ring sits by the first line of a long step."""
+    dot = re.search(r"\.live-steps li::before \{[^}]*\}", CSS)
+    assert dot and "box-sizing: border-box" in dot.group() and "margin-top: 5px" in dot.group()
+    line = re.search(r"\.live-steps li \{[^}]*\}", CSS)
+    assert (
+        line and "line-height: 20px" in line.group() and "align-items: flex-start" in line.group()
+    )
+    dots = re.search(r"\.pending \.dots \{[^}]*\}", CSS)  # a block, not on a text line
+    assert dots and "display: flex" in dots.group() and "height: 20px" in dots.group()
+
+
+def test_every_hint_fits_beside_the_speaker_and_the_mic():
+    """At 320 px the box has room for about 14 letters ("Ask Wattsitter"); a longer hint,
+    like "Ask about MacBook charger", was cut off with no dots."""
+    code = "\n".join((WEB / f).read_text() for f in ("chat.py", "timeline.py"))
+    hints = re.findall(r'"hint": (?:f?"([^"]*)"(?: if \w+ else "([^"]*)")?)', code)
+    found = [h for pair in hints for h in pair if h]
+    assert len(found) >= 3 and all(len(h) <= len("Ask Wattsitter") for h in found), found

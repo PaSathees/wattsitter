@@ -101,8 +101,11 @@ def main(
         model, sender = _llm(db, cfg, site_id, step), _sender(cfg, publish)
         if args.command == "run":
             stop = on_stop()
-            return show_run(db, cfg, site_id=site_id, model=model, sender=sender,
-                            sleep=stop.wait, stopped=stop.is_set)  # fmt: skip
+            try:
+                return show_run(db, cfg, site_id=site_id, model=model, sender=sender,
+                                sleep=stop.wait, stopped=stop.is_set)  # fmt: skip
+            finally:
+                db.close()  # stopped: app.db closed before it exits
         return show_watch(db, cfg, site_id=site_id, model=model, sender=sender)
     if args.command == "replay":
         model = _step(step) if args.look else None
@@ -470,9 +473,11 @@ def show_watch(
 def on_stop() -> threading.Event:
     """A flag that Docker's stop (SIGTERM) raises. A service is PID 1 in its container, and
     PID 1 ignores SIGTERM unless the program handles it, so Docker waited 10 s and killed
-    it. Waiting on the flag ends at once when it is raised."""
+    it. Waiting on the flag ends at once when it is raised. The handler raises it from a new
+    thread: it runs on the main thread, which may be inside that wait holding the flag's
+    lock, and raising it there would wait for that lock for good."""
     stop = threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=stop.set).start())
     return stop
 
 

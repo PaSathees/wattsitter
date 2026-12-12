@@ -76,7 +76,7 @@ def page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, who: str =
         "month": month and fmt.goal_view(month),
         "turns": turns[1:] if any(t.role == "owner" for t in turns) else [],  # no greeting
         "waiting": turns[-1].role == "owner",
-        "hint": f"Ask about {name}" if name else "Ask Wattsitter",
+        "hint": "Ask about it" if name else "Ask Wattsitter",
         "clear": "/timeline?plug=" if name else ""})  # fmt: skip
 
 

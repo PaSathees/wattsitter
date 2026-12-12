@@ -21,6 +21,8 @@ a:hover { color: var(--link-hover); }
 @keyframes ws-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes ws-draw { from { stroke-dashoffset: 400; } to { stroke-dashoffset: 0; } }
 @keyframes ws-wave { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
+@keyframes ws-blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+@keyframes ws-spin { to { transform: rotate(360deg); } }
 @keyframes ws-ring { 0% { box-shadow: 0 0 0 0 var(--danger); } 100% { box-shadow: 0 0 0 14px transparent; } }
 .rise { animation: ws-rise var(--motion-base) var(--ease-out) both; }
 .paused * { animation-play-state: paused !important; }

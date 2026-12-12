@@ -40,7 +40,10 @@ def test_a_question_and_its_streamed_answer(home):
         [{"type": "text", "text": "Desk 2 is on."}]
     )
     got = events(c.get(f"/ask/reply?tok={TOK}").text)
-    assert got[0] == ("text", "Desk 2 is on.") and "<p>Desk 2 is on.</p></div>" in got[-1][1]
+    read, get = "<li>Reading your question</li>", "<li>Getting the latest readings</li>"
+    assert got[:3] == [("step", read), ("step", read + get),
+                       ("step", read + get + "<li>Thinking it over</li>")]  # fmt: skip
+    assert got[3] == ("text", "Desk 2 is on.") and "<p>Desk 2 is on.</p></div>" in got[-1][1]
     assert [role for _, role, _ in store.turns(db, chat_id=1)] == ["agent", "owner", "agent"]
 
 

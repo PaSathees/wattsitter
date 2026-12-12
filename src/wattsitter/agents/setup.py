@@ -157,7 +157,7 @@ def reply(
     used: list[str] = []
     read = {asked for asked, _ in earlier}  # each read once a chat: again adds cost, not news
     new: list[tuple[str, str]] = []
-    for step in range(MAX_STEPS):
+    for step in loop.rounds(say, MAX_STEPS):
         offer = TOOLS if step < MAX_STEPS - 1 else [PROPOSE]
         r = llm.step(tier="small", agent="setup", run_id=run_id, prompt_version=VERSION,
                      system=SYSTEM, messages=messages, tools=offer,

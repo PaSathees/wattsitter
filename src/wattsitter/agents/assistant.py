@@ -366,8 +366,11 @@ def reply(talk: list[tuple[str, str]], *, tools: PlanTools, llm: Llm, run_id: st
     about, "" for any. Raises OverBudget or Unreachable."""
     names = [config.device(tools.base.cfg, p).name for p in tools.base.cfg.plugs]
     before = next((text for role, text in reversed(talk[:-1]) if role == "agent"), "")
+    say = on_event or (lambda _kind, _text: None)
+    say("step", "reading your question")  # it may ask a small model which device is meant
     found = context.focus(tools, talk[-1][1], before=before, about=device, llm=llm,
                           run_id=run_id)  # fmt: skip
+    say("step", "getting the latest readings")
     p = context.pack(tools, found, about=device)
     trace.note("tool", "pack", given=", ".join(found) or "no device",
                output=", ".join(p.used))  # fmt: skip

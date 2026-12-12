@@ -227,7 +227,7 @@ def test_keep_it_needs_the_owners_reason_in_their_words(house):
         "keep", "We watch late at weekends.")  # fmt: skip
     assert (
         r.draft.change is None
-        and r.draft.what == "Off at 01:00, every day → Off at 23:30, every day"
+        and r.draft.what == "Off at 01:00, every day\u00a0→ Off at 23:30, every day"
     )
     r, _, _ = run(house, Script(propose("keep", item=3, device="3D printer",
                                         reason="It prints overnight.")), item=None)  # fmt: skip

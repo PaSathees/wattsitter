@@ -116,7 +116,7 @@ def test_why_shows_the_housemates_own_reason_once(home):
     assert store.chat(db, chat_id=1).plug_mac == "AA"  # pyright: ignore[reportOptionalMemberAccess]
     page = flat(c.get("/ask").text)
     assert 'data-who="housemate"' in page and "<b>Housemate</b>" in page
-    assert 'placeholder="Ask about Desk 2"' in page
+    assert 'placeholder="Ask about it"' in page
     why(c)
     assert len(store.chat_log(db, chat_id=1)) == 3  # a second tap writes nothing
 
@@ -145,7 +145,7 @@ def test_an_ask_chat_about_one_device(home):
     c, db, _, _ = home
     assert 'href="/ask?plug=Plug-1"' in c.get("/devices/Plug-1").text
     page = flat(c.get("/ask?plug=Plug-1").text)
-    assert 'placeholder="Ask about Desk 2"' in page
+    assert 'placeholder="Ask about it"' in page
     assert 'href="/timeline?plug="' in page  # back to any device
     c.post("/ask/say", data={"text": "Is it on?", "tok": TOK})
     seen = []
@@ -165,7 +165,7 @@ def test_an_ask_chat_about_one_device(home):
 
 def test_each_message_bar_has_its_hint_the_mic_and_its_own_class(home):
     c, _, _, _ = home
-    for url, hint in [("/ask", "Ask Wattsitter"), ("/setup/Plug-1", "Tell it about this device")]:
+    for url, hint in [("/ask", "Ask Wattsitter"), ("/setup/Plug-1", "Describe it")]:
         page = c.get(url).text
         assert f'placeholder="{hint}"' in page and 'id="mic"' in page
         assert '<footer class="msgbar">' in page and 'class="wave"' in page
@@ -178,7 +178,8 @@ def test_an_answer_shows_its_bold_and_lists_and_the_owners_text_stays_as_typed(h
     done = flat(ask(c, said("On now:\n- **Desk 2:** on"), text="List **all**"))
     assert "<p>On now:</p><ul><li><strong>Desk 2:</strong> on</li></ul>" in done
     page = flat(c.get("/ask").text)
-    assert '<div class="bubble agent rich" data-say>' in page and "<strong>Desk 2:</strong>" in page
+    assert "<strong>Desk 2:</strong>" in page
+    assert '<div class="bubble agent rich" data-say="On now: Desk 2: on.">' in page  # read aloud
     assert "List **all**" in page  # the owner's own words: never turned into HTML
 
 

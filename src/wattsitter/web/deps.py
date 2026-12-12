@@ -40,6 +40,7 @@ pages = Jinja2Templates(directory=WEB / "templates", context_processors=[_shell]
 pages.env.filters["days"] = days_words  # "0111110" -> "Monday to Friday"
 pages.env.filters["runs_always"] = house.runs_always  # the owner's word, else its kind
 pages.env.filters["rich"] = fmt.rich  # a model's **bold** and lists as HTML
+pages.env.filters["spoken"] = fmt.spoken  # a reply as read aloud: "26 watts"
 
 
 def asset_stamp(static: Path) -> str:

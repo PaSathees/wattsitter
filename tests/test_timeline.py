@@ -45,7 +45,7 @@ def recall(t, device="LG TV", since=""):
 def test_recall_gives_a_devices_week_newest_first(t):
     assert recall(t) == (
         "Since Sun 08 Nov 02:30, newest first:\n"
-        "Sun 15 Nov 01:30 · LG TV · You said Not now to Off at 01:00, every day → Off at"
+        "Sun 15 Nov 01:30 · LG TV · You said Not now to Off at 01:00, every day\u00a0→ Off at"
         " 23:30, every day: We watch late at weekends.\n"
         f"Sun 15 Nov 00:30 · LG TV · Housemate noted: {MISS}"
     )
@@ -54,7 +54,7 @@ def test_recall_gives_a_devices_week_newest_first(t):
 def test_recall_with_no_device_gives_the_whole_home(t):
     said = recall(t, device="")
     assert said.splitlines()[1:] == [
-        "Sun 15 Nov 01:30 · LG TV · You said Not now to Off at 01:00, every day → Off at"
+        "Sun 15 Nov 01:30 · LG TV · You said Not now to Off at 01:00, every day\u00a0→ Off at"
         " 23:30, every day: We watch late at weekends.",
         f"Sun 15 Nov 00:30 · LG TV · Housemate noted: {MISS}",
         "Sat 14 Nov 23:30 · Desk 2 · Housemate noted: Desk 2 was left on.",
@@ -90,7 +90,7 @@ def test_done_and_failed_changes_are_there_too(t):
     store.decide_item(t.base.app, item_id=box.id, status="done", now=evals.SUNDAY - HOUR)
     store.decide_item(t.base.app, item_id=printer.id, status="failed", now=evals.SUNDAY - HOUR)
     said = recall(t, device="")
-    assert "PeoTV box · You used: On at 06:00, every day → On at 09:30, every day" in said
+    assert "PeoTV box · You used: On at 06:00, every day\u00a0→ On at 09:30, every day" in said
     assert "3D printer · The change failed: Switch it off" in said
 
 

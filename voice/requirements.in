@@ -1,0 +1,4 @@
+# What the voice image installs (ADR-015). requirements.txt pins it and everything under
+# it, with checksums. To change a version, edit this line, then from this folder run:
+# uv pip compile requirements.in --universal --python-version 3.12 --generate-hashes -o requirements.txt
+piper-tts[http]==1.9.1

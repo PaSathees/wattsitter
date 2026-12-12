@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 
 TEXT_MAX = 400  # one sentence of a reply: the page sends them one by one
-WAIT_S = 8.0  # the page's own wait for a piece, before the phone's voice reads instead
+WAIT_S = 5.0  # under the page's own wait (6 s, chat.js), so the page hears "not now" first
 AUDIO_MAX = 8_000_000  # bytes: about three minutes of speech, far past one sentence
 
 

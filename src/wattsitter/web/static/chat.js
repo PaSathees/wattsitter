@@ -1,13 +1,18 @@
 // Every chat in the browser: keep the newest message in view, grow the message box, send
-// with Enter on a desktop, talk instead of typing, and hear the replies. Voice uses only
-// the browser's own speech features, so nothing is installed. Browsers allow the mic on
-// https pages only.
+// with Enter on a desktop, talk instead of typing, and hear the replies. The mic uses the
+// browser's own speech features (on https pages only); replies are read in the hub's
+// voice when it has one (ADR-015), else in the phone's own.
 (() => {
   const main = document.querySelector("main");
   const chat = document.getElementById("chat");
   const form = document.querySelector("footer.msgbar form");
   const box = form && form.querySelector("textarea");
   if (!main || !chat || !box) return;
+  // A tap on a boosted form redraws the page in place, and htmx runs this file again.
+  // The copy before then stops (retire, below): its voice and its page-wide listeners,
+  // which this signal ends. Else a reply would play twice, out of reach of Stop.
+  const leave = new AbortController();
+  if (window.wattsitterLeave) window.wattsitterLeave();
 
   // Scrolling: open at the newest message, and follow new words as they arrive,
   // unless the owner has scrolled up to read something older. A link to one post
@@ -112,7 +117,7 @@
   const menu = document.querySelector("details.menu");
   document.addEventListener("click", (e) => {
     if (menu && menu.open && !menu.contains(e.target)) menu.open = false;
-  });
+  }, { signal: leave.signal });
 
   // Read aloud, in the hub's voice when it has one (ADR-015), else in the phone's own. An
   // iPhone plays sound only after a tap on the page, so the first tap (the speaker button,
@@ -123,7 +128,7 @@
   const voice = "speechSynthesis" in window ? window.speechSynthesis : null;
   const hub = form.dataset.voice || "";  // the token for /voice; "" when the hub has none
   const player = hub ? new Audio() : null;
-  const VOICE_WAIT_MS = 8000;  // a piece slower than this, and the phone's voice reads on
+  const VOICE_WAIT_MS = 6000;  // a piece slower than this, and the phone's voice reads on
   let on = false;
   let woken = false;
   const wake = () => {
@@ -134,7 +139,7 @@
       quiet.volume = 0;
       voice.speak(quiet);
     }
-    if (player) {
+    if (player && player.paused) {  // not over a reply: where sound plays before a tap
       player.src = "/static/hush.wav";
       player.play().catch(() => {});
     }
@@ -152,10 +157,25 @@
   };
   // A reply in short pieces: a line, or a sentence that ends at ".", "!" or "?" before a
   // space, so "1.2 kg" stays whole. Short, as some browsers stop a long one part way, and
-  // the hub's first piece plays while it makes the next. No lookbehind ("?<"): Safari
-  // before 16.4 cannot read it, and then none of this file runs.
+  // the hub's first piece plays while it makes the next. A piece longer than the hub takes
+  // (400 characters, voice.TEXT_MAX) is cut at its last comma, else its last space. No
+  // lookbehind ("?<"): Safari before 16.4 cannot read it, and then none of this file runs.
+  const PIECE_MAX = 300;
+  const short = (piece) => {
+    const out = [];
+    let rest = piece;
+    while (rest.length > PIECE_MAX) {
+      const head = rest.slice(0, PIECE_MAX);
+      let cut = head.lastIndexOf(", ") + 1;  // just after the comma
+      if (cut < 1) cut = head.lastIndexOf(" ");
+      if (cut < 1) cut = PIECE_MAX;
+      out.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    return rest ? [...out, rest] : out;
+  };
   const pieces = (text) => (text.match(/[^\n]+?(?:[.!?](?=\s|$)|$)/gm) || [])
-    .map((p) => p.trim()).filter(Boolean);
+    .map((p) => p.trim()).filter(Boolean).flatMap(short);
   const phone = (parts) => {  // the phone's own voice
     if (!voice) return;
     for (const part of parts) {
@@ -164,13 +184,19 @@
       voice.speak(u);
     }
   };
+  const toPhone = (parts) => {  // the hub's voice failed: the phone's reads on, and says so
+    if (speak) speak.title = "Reading in this phone's voice: the hub's voice did not answer";
+    phone(parts);
+  };
+  const making = new Set();  // the pieces the hub is making now: a stop cancels them
   const fetchPiece = (part) => {  // one piece's audio from the hub, or an error
     const ctl = new AbortController();
+    making.add(ctl);
     const late = setTimeout(() => ctl.abort(), VOICE_WAIT_MS);
     const got = fetch("/voice", { method: "POST", signal: ctl.signal,
                                   body: new URLSearchParams({ tok: hub, text: part }) })
       .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.blob(); })
-      .finally(() => clearTimeout(late));
+      .finally(() => { clearTimeout(late); making.delete(ctl); });
     got.catch(() => {});  // fetched ahead, then hushed: no error left unheard
     return got;
   };
@@ -185,16 +211,17 @@
     let next = fetchPiece(parts[0]);
     for (let i = 0; i < parts.length; i += 1) {
       let audio;
-      try { audio = await next; } catch (_) { if (mine === run) phone(parts.slice(i)); return; }
+      try { audio = await next; } catch (_) { if (mine === run) toPhone(parts.slice(i)); return; }
       if (mine !== run) return;
       if (i + 1 < parts.length) next = fetchPiece(parts[i + 1]);
       const url = URL.createObjectURL(audio);
       try {
         player.src = url;
         await player.play();
+        if (speak) speak.removeAttribute("title");  // the hub's voice is back
         await ended();
       } catch (_) {
-        if (mine === run) phone(parts.slice(i));  // it would not play: the phone reads on
+        if (mine === run) toPhone(parts.slice(i));  // it would not play: the phone reads on
         return;
       } finally {
         URL.revokeObjectURL(url);
@@ -204,10 +231,13 @@
   };
   const hush = () => {  // stop whatever is being read, in either voice
     run += 1;
+    making.forEach((c) => c.abort());
     if (player) player.pause();
     if (stopped) stopped();
     if (voice) voice.cancel();
   };
+  const retire = () => { leave.abort(); hush(); };  // a newer copy of this file took over
+  window.wattsitterLeave = retire;
   let last = "";  // the reply said last: a redraw does not say it twice
   const say = (text) => {
     if (text === last) return;
@@ -226,7 +256,7 @@
     }
     try { on = localStorage.getItem("wattsitter-speak") === "1"; } catch (_) {}
     show();
-    document.addEventListener("click", wake, { capture: true, once: true });
+    document.addEventListener("click", wake, { capture: true, once: true, signal: leave.signal });
     speak.addEventListener("click", () => {
       on = !on;
       show();
@@ -235,11 +265,12 @@
     });
     form.addEventListener("submit", () => { wake(); hush(); });  // a new question
     document.body.addEventListener("htmx:load", (e) => {  // a finished reply arrived
+      if (!form.isConnected) { retire(); return; }  // this page is gone, with no chat now
       const el = e.detail.elt;
       if (!on || el === document.body || !el.querySelector) return;
       const said = el.matches("[data-say]") ? el : el.querySelector("[data-say]");
       if (said) say(said.dataset.say || said.innerText);  // "26 watts", made by the page
-    });
+    }, { signal: leave.signal });
   }
 
   // Talk. Tap the mic, speak (pauses are fine), tap stop. The words land in the box

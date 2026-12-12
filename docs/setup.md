@@ -10,7 +10,7 @@ smart plugs (Wi-Fi) ──► the hub: docker compose ──► your phone (ntfy
 ## What you need
 
 - **Smart plugs running [Tasmota](https://tasmota.github.io/docs/) with an energy sensor**, on your home Wi-Fi. A plug fits if its web page shows watts. Give each one a fixed address in your router, so it does not move.
-- **An always-on computer on the same network (the hub), with Docker and Compose 2.24 or newer**: an old laptop, a Raspberry Pi 4 or 5, or a mini PC running Linux. Install them with [Docker's guide](https://docs.docker.com/engine/install/), or your system's packages if they are new enough (Debian 13: `sudo apt install docker.io docker-compose`). Check with `docker compose version`. Then add yourself to the `docker` group and log in again.
+- **An always-on computer on the same network (the hub), with Docker Engine 25 or newer and Compose 2.24 or newer**: an old laptop, a Raspberry Pi 4 or 5, or a mini PC running Linux. Install them with [Docker's guide](https://docs.docker.com/engine/install/), or your system's packages if they are new enough (Debian 13: `sudo apt install docker.io docker-compose`). Check with `docker version` and `docker compose version`. Then add yourself to the `docker` group and log in again.
 - **The [ntfy](https://ntfy.sh/) app** on your phone (App Store, Google Play or F-Droid).
 - **Optional: an [Anthropic API key](https://console.anthropic.com/).** Without it you still get readings, signals and health notices; with it, the housemate looks into each signal and asks you short questions. It is capped at USD 3 a month by default; one home used about USD 0.001 a look.
 

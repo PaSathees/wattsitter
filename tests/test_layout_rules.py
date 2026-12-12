@@ -1,12 +1,18 @@
 """One layout everywhere. A row's text never gets squeezed by its buttons; a chart's
 i button sits beside its title; every Back link looks the same; the Log tab has a log icon."""
 
+import json
 import re
+import shutil
+import subprocess  # noqa: S404 (runs node on our own file)
 from pathlib import Path
+
+import pytest
 
 from tests import test_plan_web as plan_t
 from tests.test_activity import flat
 from tests.test_patterns_web import fill
+from wattsitter import voice
 from wattsitter.web import deps, icons
 
 WEB = Path(deps.__file__).parent
@@ -165,7 +171,7 @@ def test_the_voice_wakes_on_a_tap_an_iphone_counts():
     """An iPhone speaks only after a tap that counts as one: the end of a touch, not
     pointerdown. Woken on pointerdown, read aloud stayed silent after a page load until the
     speaker was toggled. An empty line may not count, so it says a silent space."""
-    assert 'addEventListener("click", wake, { capture: true, once: true })' in CHAT_JS
+    assert 'addEventListener("click", wake, { capture: true, once: true,' in CHAT_JS
     assert '"pointerdown", wake' not in CHAT_JS
     assert re.search(r'new SpeechSynthesisUtterance\(" "\);\s*\w+\.volume = 0;', CHAT_JS)
     assert re.search(r'form\.addEventListener\("submit", \(\) => \{ wake\(\);', CHAT_JS)
@@ -234,9 +240,55 @@ def test_replies_are_read_in_the_hubs_voice_when_it_has_one():
 
 
 def test_the_phone_voice_reads_on_when_the_hubs_fails_or_is_slow():
-    """A piece that fails, or takes over 8 s, and the rest go to the phone's own voice."""
-    assert "VOICE_WAIT_MS = 8000" in CHAT_JS and "ctl.abort()" in CHAT_JS
-    assert CHAT_JS.count("phone(parts.slice(i))") >= 2  # a failed fetch, a failed play
+    """A piece that fails, or takes over 6 s, and the rest go to the phone's own voice; the
+    speaker button's tip says so. The hub gives up first (voice.WAIT_S), with a 503."""
+    assert "VOICE_WAIT_MS = 6000" in CHAT_JS and voice.WAIT_S * 1000 < 6000
+    assert CHAT_JS.count("toPhone(parts.slice(i))") >= 2  # a failed fetch, a failed play
+    to_phone = re.search(r"const toPhone = \(parts\) => \{[^}]*\}", CHAT_JS)
+    assert to_phone and "speak.title = " in to_phone.group()
+    assert 'await player.play();\n        if (speak) speak.removeAttribute("title");' in CHAT_JS
+
+
+def test_a_redrawn_page_stops_the_chat_before_it():
+    """A tap on a boosted form redraws the page, and htmx runs chat.js again. The copy
+    before must stop, or a reply plays twice and Stop cannot reach the old player."""
+    assert "if (window.wattsitterLeave) window.wattsitterLeave();" in CHAT_JS
+    assert "window.wattsitterLeave = retire;" in CHAT_JS
+    page_wide = len(re.findall(r"document(?:\.body)?\.addEventListener\(", CHAT_JS))
+    assert page_wide == CHAT_JS.count("signal: leave.signal") == 3  # each ended by retire()
+    assert "if (!form.isConnected) { retire(); return; }" in _block("htmx:load")
+
+
+def test_the_first_tap_never_cuts_a_reply_short():
+    """Where sound plays before any tap (Android, desktop), the first tap must not swap the
+    silence in over a reply being read."""
+    idle_only = r"if \(player && player\.paused\) \{[^\n]*\n\s*player\.src = \"/static/hush"
+    assert re.search(idle_only, CHAT_JS)
+
+
+def test_a_stop_also_stops_the_pieces_being_made():
+    hush = re.search(r"const hush = \(\) => \{[^}]*\}", CHAT_JS)
+    assert hush and "making.forEach((c) => c.abort())" in hush.group()
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+@pytest.mark.parametrize(("text", "want"), [
+    ("Desk 2 uses 26 watts.\nIt is 1.2 kg a day! Fine?",
+     ["Desk 2 uses 26 watts.", "It is 1.2 kg a day!", "Fine?"]),
+    ("a, " * 150 + "end", None),  # 455 characters, no full stop: cut at commas
+    ("x" * 700, None),  # no comma, no space: cut anyway
+])  # fmt: skip
+def test_a_reply_is_read_in_pieces_the_hub_will_take(text, want):
+    """Each piece fits /voice (voice.TEXT_MAX), so a long line no longer switches voices."""
+    code = re.search(r"  const PIECE_MAX.*?\n  const pieces = .*?;\n", CHAT_JS, re.S)
+    assert code
+    run = f"{code.group()}\nconsole.log(JSON.stringify(pieces({json.dumps(text)})));"
+    got = json.loads(subprocess.run(["node", "-e", run], capture_output=True, text=True,
+                                    check=True).stdout)  # fmt: skip
+    assert all(0 < len(p) <= voice.TEXT_MAX for p in got)
+    assert "".join(got).replace(" ", "") == text.replace(" ", "").replace("\n", "")
+    if want:
+        assert got == want
 
 
 def test_one_hush_stops_both_voices():

@@ -31,9 +31,9 @@ sys.exit(0 if n else 1)
 EOF
 }
 
-speaks() {  # the hub's voice makes audio (ADR-015): a WAV file starts with RIFF
-  [ "$(curl -fsS -X POST localhost:8095/synthesize -H 'Content-Type: application/json' \
-       -d '{"text": "Hello."}' 2>/dev/null | head -c 4)" = RIFF ]
+speaks() {  # the web app gets audio from the hub's voice, the way /voice does (ADR-015)
+  docker compose exec -T web python -c \
+    "from wattsitter import voice; voice.speak('http://127.0.0.1:8095', 'Hello.')" 2>/dev/null
 }
 
 ready=""

@@ -1,4 +1,6 @@
 import ipaddress
+import re
+import signal
 import sqlite3
 from dataclasses import fields
 from datetime import UTC, datetime, timedelta
@@ -587,7 +589,7 @@ def test_find_with_nothing_found(capsys, monkeypatch):
 
 def test_log_runs_the_logger_on_the_configs_plugs(cfg, monkeypatch, tmp_path):
     seen = {}
-    monkeypatch.setattr(cli.logger, "run", lambda db, plugs: seen.update(db=db, plugs=plugs))
+    monkeypatch.setattr(cli.logger, "run", lambda db, plugs, **_: seen.update(db=db, plugs=plugs))
     assert cli.main(["--config", str(cfg), "log"]) == 0
     assert seen["db"] == tmp_path / "energy.db" and list(seen["plugs"]) == ["Plug-1", "Plug-2"]
 
@@ -595,6 +597,39 @@ def test_log_runs_the_logger_on_the_configs_plugs(cfg, monkeypatch, tmp_path):
 def test_run_starts_the_jobs_loop(cfg, capsys, monkeypatch):
     monkeypatch.setattr(cli, "show_run", lambda db, cfg, **kw: 7)
     assert run(cfg, capsys, "run")[0] == 7
+
+
+@pytest.mark.parametrize("command", ["log", "run"])
+def test_the_logger_and_the_jobs_stop_when_docker_asks(command, cfg, capsys, monkeypatch):
+    """Each runs as PID 1 in its container, which ignores SIGTERM unless the program
+    handles it: Docker waited 10 s, then killed it. Now SIGTERM asks its loop to stop."""
+    handlers, seen = {}, {}
+    monkeypatch.setattr(cli.signal, "signal", lambda sig, fn: handlers.update({sig: fn}))
+    monkeypatch.setattr(cli.logger, "run", lambda db, plugs, **kw: seen.update(kw))
+    monkeypatch.setattr(cli, "show_run", lambda db, cfg, **kw: seen.update(kw) or 0)
+    assert run(cfg, capsys, command)[0] == 0
+    assert not seen["stopped"]()
+    handlers[signal.SIGTERM](signal.SIGTERM, None)
+    assert seen["stopped"]() and seen["sleep"](60) is True  # a wait ends at once
+
+
+def test_docker_gives_the_jobs_a_minute_to_finish_a_pass():
+    """A pass with the housemate's model calls can take longer than Docker's 10 s."""
+    compose = (Path(cli.__file__).parents[2] / "compose.yaml").read_text()
+    jobs_ = re.search(r"^  jobs:.*?(?=^  \w|\Z)", compose, re.M | re.S)
+    assert jobs_ and "stop_grace_period: 60s" in jobs_.group()
+
+
+def test_the_jobs_loop_finishes_its_pass_then_stops(cfg, capsys, tmp_path):
+    c = config.load(cfg)
+    db = store.connect(c.app_db)
+    store.add_site(db, name=c.site, tz=c.tz)
+    write_energy_db(tmp_path / "energy.db", "Plug-1", 1)
+    stop = []
+    code = cli.show_run(db, c, site_id=1, model=None, sender=None, sleep=lambda s: stop.append(s),
+                        stopped=lambda: bool(stop))  # fmt: skip
+    assert code == 0 and stop == [60] and store.last_run(db, site_id=1, job="watch") is not None
+    assert "Stopped" in capsys.readouterr().out
 
 
 def test_the_jobs_loop_waits_for_the_logger_then_runs_each_minute(cfg, capsys, tmp_path):

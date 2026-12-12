@@ -125,6 +125,8 @@ def test_one_message_box_asks_wattsitter(client):
     bar = got[got.index('<footer class="msgbar">') :]
     assert 'hx-post="/ask/say" hx-target="#chat"' in bar and f'value="{TOK}"' in bar
     assert 'placeholder="Ask Wattsitter"' in bar and "/static/chat.js" in got
+    # read aloud sits by the mic: it was only on the old chat page's top bar
+    assert '<button type="button" class="round" id="speak" aria-pressed="false"' in bar
     assert '<body class="chat-page tl-page">' in got
 
 

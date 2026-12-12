@@ -250,6 +250,7 @@ def test_opening_a_chat_greets_by_code(chat):
     assert "Let&#39;s set up Desk 2. What is plugged into it?" in page
     assert f'value="{tok}"' in page and "/static/chat.js" in page
     assert len(store.turns(db, chat_id=1)) == 1  # opened twice, greeted once
+    assert page.count('id="speak"') == 1  # read aloud, in the message bar only
 
 
 def test_a_message_is_saved_and_its_reply_streams(chat):

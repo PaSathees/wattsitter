@@ -32,6 +32,7 @@ services:
   jobs:  # signals, the housemate, messages: every minute, each job on its own timetable
     <<: *wattsitter
     command: ["run"]
+    stop_grace_period: 60s  # a stop lets the running pass finish; its model calls take time
 
   web:  # the inbox and the phone's taps, on port 8765
     <<: *wattsitter

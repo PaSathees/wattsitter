@@ -10,7 +10,7 @@ Open `http://<the hub>:8765`. Five tabs at the bottom (on a computer, the first 
 
 | Tab | What you do there |
 |---|---|
-| Timeline | What every agent did and what you did, by day, newest last. Answer a question right on its post. The newest plan opens its changes in place: **Do it**, **Not now** or **Talk**. The chat at the foot asks Wattsitter anything: it reads the readings, sets up a device, talks a plan change over, or plans again. Nothing is done until you tap |
+| Timeline | What every agent did and what you did, by day, newest last. Answer a question right on its post. The newest plan opens its changes in place: **Do it**, **Not now** or **Talk**. The chat at the foot asks Wattsitter anything: it reads the readings, sets up a device, talks a plan change over, or plans again. The speaker button reads replies aloud; the mic types what you say, to check before Send. Nothing is done until you tap |
 | Insights | Three tabs of its own. **Overview**: the month against your carbon goal, today against a usual day, what Wattsitter did, what is on now. **Patterns**: each device's usual week. **This week's plan**: the changes to the goal; a timer change can be undone for a day |
 | Devices | Each device, in your groups. Set one up from the Timeline chat; your **Save** is the only thing that writes its card |
 | Logs | Every signal, question, change and AI run, with how it decided and what it cost |

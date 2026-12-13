@@ -20,6 +20,15 @@ def no_api_key(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def no_failed_replies():
+    """Each test starts with no chat marked as having a failed reply (chat.FAILED lives in
+    the process, and every test's first chat is number 1)."""
+    from wattsitter.web import chat
+
+    chat.FAILED.clear()
+
+
 LOCAL = ("127.0.0.1", "::1", "localhost")
 _connect = socket.socket.connect
 

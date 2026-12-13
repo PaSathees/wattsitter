@@ -431,6 +431,34 @@ def test_a_broken_worker_still_ends_the_stream(chat, monkeypatch):
     )
 
 
+def test_a_message_after_a_failed_reply_goes_through(chat, monkeypatch):
+    """A failed reply is said, not saved, so the owner's message stayed last and every new
+    message was a 409, though the reply said to send it again. Now one new message goes;
+    a second waits for its reply, as always. A good reply clears the mark."""
+    c, db, tok = chat
+    c.post("/setup/Plug-1/say", data={"text": "hello", "tok": tok})
+    model([[{"type": "text", "text": "never"}]])
+    connect = webchat.readings.connect
+    monkeypatch.setattr(webchat.readings, "connect", lambda path: _raises(OSError("disk"))())
+    assert "Something went wrong" in events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)[-1][1]
+    assert c.post("/setup/Plug-1/say", data={"text": "again", "tok": tok}).status_code == 200
+    assert c.post("/setup/Plug-1/say", data={"text": "and again", "tok": tok}).status_code == 409
+    assert [role for _, role, _ in store.turns(db, chat_id=1)] == ["agent", "owner", "owner"]
+    monkeypatch.setattr(webchat.readings, "connect", connect)
+    model([[{"type": "text", "text": "Which room?"}]])
+    assert "Which room?" in events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)[-1][1]
+    assert 1 not in webchat.FAILED
+
+
+def test_a_busy_hub_lets_the_message_be_sent_again(chat, monkeypatch):
+    c, _, tok = chat
+    c.post("/setup/Plug-1/say", data={"text": "hello", "tok": tok})
+    monkeypatch.setattr(webchat, "AT_ONCE", threading.BoundedSemaphore(0))  # all busy
+    model([[{"type": "text", "text": "never"}]])
+    c.get(f"/setup/Plug-1/reply?tok={tok}")
+    assert c.post("/setup/Plug-1/say", data={"text": "again", "tok": tok}).status_code == 200
+
+
 def test_a_reply_that_cannot_render_still_ends_with_done(chat, monkeypatch):
     c, _, tok = chat
     c.post("/setup/Plug-1/say", data={"text": "hello", "tok": tok})

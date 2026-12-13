@@ -148,7 +148,7 @@ def brief(t: PlanTools, scope: Scope) -> str:
     """What the agent reads first: the month, the items with their numbers, and the timers
     of the devices they touch. Code wrote all of it."""
     b = t.base
-    status = goal.status(b.energy, b.cfg, now=b.now)
+    status = goal.kept(b.app, b.energy, b.cfg, site_id=b.site_id, now=b.now)
     lines = [f"Goal: {status.text(tz=b.cfg.tz) if status else 'No monthly goal is set.'}",
              "Plan items:"]  # fmt: skip
     macs = set()

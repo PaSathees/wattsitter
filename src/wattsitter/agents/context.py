@@ -92,7 +92,7 @@ def pack(t: PlanTools, focus: Sequence[str], *, about: str = "") -> Pack:
     b = t.base
     zone = ZoneInfo(b.cfg.tz)
     now = b.now.astimezone(zone)
-    status = goal.status(b.energy, b.cfg, now=b.now)
+    status = goal.kept(b.app, b.energy, b.cfg, site_id=b.site_id, now=b.now)
     week = now - timedelta(days=now.weekday())
     head = [f"Now: {now:%a %d %b %Y %H:%M} (this week began Monday {week:%d %b %Y}; tools"
             " take dates as YYYY-MM-DD HH:MM)",

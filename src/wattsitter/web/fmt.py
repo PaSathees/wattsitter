@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from markupsafe import Markup, escape
 
-from wattsitter import config, goal, jobs, store
+from wattsitter import config, goal, store
 from wattsitter.config import Config
 
 USUAL_DAYS = 7  # "usual" is the mean of this many days before today
@@ -131,14 +131,10 @@ def saving_parts(kwh: float | None, r: config.Rates) -> tuple[str, str]:
 
 
 def month_status(db: Connection, cfg: Config, site: int, now: datetime) -> goal.Status | None:
-    """The month against the goal as the daily job last saw it; None if there is no goal,
-    or the status is last month's or for an old goal."""
-    month = jobs.goal_status(db, site_id=site) if cfg.goal else None
-    if (month is None or cfg.goal is None
-            or month.month != f"{now.astimezone(ZoneInfo(cfg.tz)):%Y-%m}"
-            or month.goal_kg != cfg.goal.month_kg):  # fmt: skip
-        return None
-    return month
+    """The month against the goal as the jobs last kept it (every 10 minutes); None if there
+    is no goal, or the status is last month's or for an old goal."""
+    month = goal.stored(db, site_id=site) if cfg.goal else None
+    return month if goal.fits(month, cfg, now=now) else None
 
 
 BULLET = re.compile(r"^\s*[-*•]\s+(.*)$")

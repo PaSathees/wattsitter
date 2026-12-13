@@ -5,6 +5,10 @@ month is each plug's average power for each hour of the week over the last 14 da
 the hours still to come. Status: on track if the projection is under at_risk x goal, at
 risk up to the goal, off track over it. The owner sets the goal in config.toml; no agent
 can change it.
+
+Working a status out reads two weeks of minute readings: about 1 s on the hub. So the jobs
+keep one in app.db every 10 minutes, and the pages and the agents read that one while it
+is under 15 minutes old (`kept`). The chat and the pages then give the same numbers.
 """
 
 import calendar
@@ -15,11 +19,13 @@ from datetime import datetime, timedelta
 from sqlite3 import Connection
 from zoneinfo import ZoneInfo
 
-from wattsitter import readings
+from wattsitter import readings, store
 from wattsitter.calc import kgco2e
 from wattsitter.config import Config
 
 HISTORY = timedelta(days=14)  # the average week comes from this many days
+FRESH = timedelta(minutes=15)  # a kept status this new is read, not worked out again
+KEY = "goal_status"  # where app.db keeps it (settings)
 
 
 @dataclass(frozen=True)
@@ -107,3 +113,36 @@ def _expected(energy: Connection, plug: str, *, now: datetime, end: datetime, tz
         kwh += watts * (nxt - hour).total_seconds() / 3600 / 1000
         hour = nxt
     return kwh
+
+
+def keep(app: Connection, found: Status, *, site_id: int) -> None:
+    """Keep a status in app.db for the pages and the agents."""
+    store.set_setting(app, site_id=site_id, key=KEY, value=found.to_json())
+
+
+def stored(app: Connection, *, site_id: int) -> Status | None:
+    """The status kept last, however old; None before the first one."""
+    raw = store.setting(app, site_id=site_id, key=KEY)
+    return Status.from_json(raw) if raw else None
+
+
+def fits(found: Status | None, cfg: Config, *, now: datetime) -> bool:
+    """Is a kept status for this month and this goal? Not last month's, nor an old goal's."""
+    return (found is not None and cfg.goal is not None
+            and found.month == f"{now.astimezone(ZoneInfo(cfg.tz)):%Y-%m}"
+            and found.goal_kg == cfg.goal.month_kg)  # fmt: skip
+
+
+def kept(app: Connection, energy: Connection, cfg: Config, *, site_id: int,
+         now: datetime) -> Status | None:  # fmt: skip
+    """The month's status: the kept one if it fits and is under 15 minutes old (made no
+    later than now), else worked out now and kept. None without a goal."""
+    if cfg.goal is None or cfg.factor is None:
+        return None
+    last = stored(app, site_id=site_id)
+    if last and fits(last, cfg, now=now) and (
+            timedelta(0) <= now - datetime.fromisoformat(last.at) < FRESH):  # fmt: skip
+        return last
+    if found := status(energy, cfg, now=now):
+        keep(app, found, site_id=site_id)
+    return found

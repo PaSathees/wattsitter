@@ -184,7 +184,7 @@ class Draft:
 def month(t: PlanTools) -> str:
     """month: the goal line and this week's plan, in words."""
     b = t.base
-    status = goal.status(b.energy, b.cfg, now=b.now)
+    status = goal.kept(b.app, b.energy, b.cfg, site_id=b.site_id, now=b.now)
     lines = [status.text(tz=b.cfg.tz) if status else "No monthly goal is set."]
     if (latest := store.latest_plan(b.app, site_id=b.site_id)) is None:
         return "\n".join([*lines, "No plan yet."])

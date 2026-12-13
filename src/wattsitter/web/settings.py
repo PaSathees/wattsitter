@@ -185,7 +185,7 @@ def set_goal(kg: Field, tok: Tok, key: Secret, raw: Raw, now: Now, data: Db) -> 
         finally:
             energy.close()
         if found:
-            store.set_setting(db, site_id=site, key="goal_status", value=found.to_json())
+            goal.keep(db, found, site_id=site)
     return _back()
 
 

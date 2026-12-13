@@ -1,10 +1,12 @@
 """The context builder (C2, ADR-014): which devices the owner means, and the small pack of
 facts about them the Assistant reads first."""
 
+from datetime import timedelta
+
 import pytest
 
 from tests.test_review import Script, say, use
-from wattsitter import evals, house, store
+from wattsitter import evals, goal, house, store
 from wattsitter.agents import context
 from wattsitter.llm import Llm
 
@@ -84,6 +86,18 @@ def test_the_pack_has_every_device_in_one_line(house_):
     assert "- Desk 2 (desk 2; monitor and speakers; advice only)" in p.text
     assert "Timer 1" not in p.text  # timers only for the device the owner means
     assert p.used == ("the time", "the goal", "every device")
+
+
+def test_the_pack_reads_the_goal_kept_for_every_page(house_):
+    """A status from the last 15 minutes is read, not worked out again (1 s on the hub), so
+    the chat and the pages give the same numbers."""
+    _, t = house_
+    b = t.base
+    assert b.cfg.goal
+    made = goal.Status("2026-11", 1.0, 0.42, 2.0, 0.84, b.cfg.goal.month_kg, "on track",
+                       (b.now - timedelta(minutes=3)).isoformat())  # fmt: skip
+    store.set_setting(b.app, site_id=b.site_id, key=goal.KEY, value=made.to_json())
+    assert f"\nGoal: {made.text(tz=b.cfg.tz)}\n" in context.pack(t, []).text
 
 
 def test_the_pack_adds_the_focus_devices_card_and_its_last_7_days(house_):

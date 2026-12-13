@@ -70,10 +70,14 @@ def new(request: Request, now: Now, data: Db) -> RedirectResponse:
         return RedirectResponse(TIMELINE, status_code=303)
     chat_id, _ = open_chat(db, site, now)
     with chat.RUNS_LOCK:
-        asked = any(r == "owner" for _, r, _ in store.turns(db, chat_id=chat_id))
-        if not _busy(db, chat_id, now) and asked:
+        if not _busy(db, chat_id, now) and _asked(db, chat_id):
             store.close_chat(db, chat_id=chat_id, status="closed")
     return RedirectResponse(TIMELINE, status_code=303)
+
+
+def _asked(db: Connection, chat_id: int) -> bool:
+    """Did the owner say anything in the chat? Only then it shows in the Timeline."""
+    return any(r == "owner" for _, r, _ in store.turns(db, chat_id=chat_id))
 
 
 @router.get("/ask/chats/{chat_id}", response_model=None, dependencies=[Shell])
@@ -119,6 +123,7 @@ def _busy(db: Connection, chat_id: int, now: datetime) -> bool:
 
 
 REPLY_DUE = timedelta(minutes=2)  # a message this new has its reply about to start
+IDLE = timedelta(hours=1)  # an open chat quiet this long moves into the Timeline
 TIMELINE = "/timeline#chat"
 
 
@@ -322,6 +327,18 @@ def open_chat(db: Connection, site: int, now: datetime) -> tuple[int, list[tuple
         store.add_turn(db, chat_id=chat_id, site_id=site, role="agent",
                        text=assistant.GREETING, now=now)  # fmt: skip
     return chat_id, [(role, text) for _, role, text in store.turns(db, chat_id=chat_id)]
+
+
+def fold_idle(db: Connection, site: int, now: datetime) -> None:
+    """Close the open chat if it has been quiet for IDLE, so it shows in the Timeline at its
+    own time, not under newer posts. Only when the page opens: an action from a page left
+    open keeps the chat it shows. One with a reply running stays."""
+    chat_id = store.open_assistant(db, site_id=site, now=now)
+    last = store.last_turn_at(db, chat_id=chat_id)
+    if last is not None and now - last >= IDLE and _asked(db, chat_id):
+        with chat.RUNS_LOCK:
+            if chat_id not in chat.RUNS:
+                store.close_chat(db, chat_id=chat_id, status="closed")
 
 
 def about(cfg: Config, db: Connection, site: int, chat_id: int) -> str:

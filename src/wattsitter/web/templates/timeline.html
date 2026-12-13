@@ -4,8 +4,8 @@
 {% from "_fix_actions.html" import fix_actions %}
 {% from "_message.html" import message %}
 {#- T1 (ADR-014): every agent's posts and the owner's, newest last, by day; each post opens
-    its log or the page that acts on it today. T2: the Ask chat at the foot, with one
-    message box, laid out as a chat (only the middle scrolls). -#}
+    its log or the page that acts on it today. T2: the Ask chat at the foot (under All and
+    Wattsitter only), with one message box, laid out as a chat (only the middle scrolls). -#}
 {% macro act(href, label, name, cls="") %}<a class="tl-act{{ cls }}" href="{{ href }}" aria-label="{{ label }}" title="{{ label }}">{{ icon(name) }}</a>{% endmacro %}
 {% block body_class %}chat-page tl-page{% endblock %}
 {% from "_bell.html" import bell_icon with context %}
@@ -75,8 +75,9 @@
 </div>
 <div class="chat" id="chat">
   {% for t in turns %}{% include "_turn.html" %}{% endfor %}
-  {% if draft %}{% include draft_tpl %}{% endif %}
+  {% if draft and talk %}{% include draft_tpl %}{% endif %}
   {% if waiting %}{% include "_reply.html" %}{% endif %}
+  {% if start %}<div hidden hx-ext="sse" sse-connect="{{ base }}/reply?tok={{ tok }}" sse-close="done"></div>{% endif %}
 </div>
 {% if clear %}<a class="tl-clear caption" href="{{ clear }}">Ask about any device</a>{% endif %}
 </div>

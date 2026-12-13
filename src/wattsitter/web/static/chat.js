@@ -330,6 +330,8 @@
   mic.hidden = false;
   let ear = null;      // the recogniser while listening
   let before = "";     // the box's text before this round of listening
+  let again = false;   // this round is the British English retry, which came with no tap
+  const HINT = box.placeholder;  // the box's own hint, back after a mic hint
   let heard = "";      // what this round heard
   let began = 0;       // when this round started
   const join = (a, b) => [a.trim(), b.trim()].filter(Boolean).join(" ");
@@ -345,7 +347,18 @@
     return out;
   };
   // English as the owner speaks it: their own English if the browser has one, else British.
-  const lang = (navigator.languages || [navigator.language]).find((l) => /^en-/i.test(l)) || "en-GB";
+  // A regional English the recogniser lacks (en-LK) falls back to British once.
+  let lang = (navigator.languages || [navigator.language]).find((l) => /^en-/i.test(l)) || "en-GB";
+  // Why the mic failed, by the browser's code, in the note above the box (the box's hint
+  // has room for about 14 letters).
+  const MIC_WHY = {
+    "not-allowed": "The mic is blocked for this page. Allow it in the browser's site settings.",
+    "service-not-allowed": "Speech to text is off on this phone. Turn on Dictation (iPhone) or Google voice input (Android).",
+    "audio-capture": "No mic found, or another app is using it.",
+    "network": "Speech to text needs the internet. Type instead.",
+    "language-not-supported": "This phone cannot turn English speech into text. Type instead.",
+  };
+  const LISTENING = note.innerHTML;
   const stop = () => {
     const e = ear;
     ear = null;
@@ -375,13 +388,25 @@
     };
     e.onerror = (err) => {
       if (err.error === "no-speech" || err.error === "aborted") return;
-      if (before && err.error === "not-allowed") { pause(); return; }  // a restart, no tap
-      box.placeholder = "Could not use the mic. Type instead.";
-      stop();
+      // a restart or the retry, with no tap: the phone wants one, the mic is not blocked
+      if ((before || again) && err.error === "not-allowed") { pause(); return; }
+      if (err.error === "language-not-supported" && lang !== "en-GB") {
+        lang = "en-GB";
+        again = true;
+        try { round(); } catch (_) { oops(MIC_WHY[err.error]); }
+        return;
+      }
+      oops(MIC_WHY[err.error] || `Could not use the mic (${err.error}). Type instead.`);
     };
     ear = e;
     began = Date.now();
     e.start();
+  };
+  const oops = (why) => {  // the mic failed: say why, where it stays until the next try
+    stop();
+    note.textContent = why;
+    note.hidden = false;
+    tell(why);
   };
   const pause = () => {  // the browser stopped listening on its own
     stop();
@@ -392,10 +417,14 @@
     if (ear) { stop(); return; }
     hush();  // or the mic hears the reply being read
     before = box.value;
+    again = false;
+    box.placeholder = HINT;
     mic.classList.add("listening");
     mic.setAttribute("aria-label", "Stop listening");
+    note.innerHTML = LISTENING;
     note.hidden = false;
     try { round(); } catch (_) { stop(); }
   });
-  form.addEventListener("submit", () => { if (ear) stop(); });
+  // stops listening, and clears a mic failure and a mic hint
+  form.addEventListener("submit", () => { stop(); box.placeholder = HINT; });
 })();

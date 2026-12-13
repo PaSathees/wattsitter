@@ -13,7 +13,7 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from wattsitter.words import named
@@ -32,6 +32,8 @@ DEVICE_LINES = (  # {d}: a device; {t}: a time; {x}: an amount
 OTHER_LINES = ("Did I save {x} kilograms of carbon this month?",
                "Which device used the most this week?")  # fmt: skip
 COUNT = 30  # lines in a set: about 5 minutes of reading
+HEARD_MAX = 1000  # characters: the message box holds no more (_msgbar.html)
+SAME_SEND = timedelta(seconds=10)  # the same words again this soon: a double tap, not a line
 WORST = 5  # lines shown under the scores
 
 ONES = {w: i for i, w in enumerate(
@@ -192,6 +194,17 @@ def save(folder: Path, phone: str, line: Line, heard: str, now: datetime) -> Non
            "at": now.isoformat()}  # fmt: skip
     with _file(folder, phone).open("a") as f:
         f.write(json.dumps(row) + "\n")
+
+
+def just_saved(folder: Path, phone: str, heard: str, now: datetime) -> bool:
+    """Were these words the last saved, under SAME_SEND ago? Then this is a second tap on
+    Send, not a new line."""
+    f = _file(folder, phone)
+    last = f.read_text().splitlines()[-1] if f.exists() else ""
+    if not last:
+        return False
+    row = json.loads(last)
+    return row["heard"] == heard and now - datetime.fromisoformat(row["at"]) < SAME_SEND
 
 
 def start_again(folder: Path, phone: str, now: datetime) -> None:

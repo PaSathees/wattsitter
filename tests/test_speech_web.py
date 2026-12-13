@@ -1,7 +1,8 @@
 """The mic test page (EV-48): the app's own message bar and mic, a set line to read, and
 each line scored as it comes in. The owner reads; code scores; nothing leaves the hub."""
 
-from tests.test_app import KEY
+from tests.test_app import KEY, NOW
+from wattsitter import app as web
 from wattsitter import notify, speech
 
 TOK = notify.token(KEY, "speech")
@@ -67,3 +68,23 @@ def test_start_again_keeps_the_old_set_and_begins_at_line_1(client, tmp_path):
 def test_settings_links_to_the_mic_test(client):
     c, _, _ = client
     assert 'href="/speech-test"' in c.get("/settings").text
+
+
+def test_a_double_tap_saves_the_line_once(client, tmp_path):
+    """A second tap on Send while the first was saving sent the same words again, and they
+    were saved as the next line: scored against the wrong sentence."""
+    c, _, _ = client
+    assert say(c, "is the desk 2 on").status_code == 200
+    again = say(c, "is the desk 2 on")
+    assert again.status_code == 204 and not again.text  # nothing to show
+    assert len(speech.saved(tmp_path / "speech", "iphone")) == 1
+    web.app.dependency_overrides[web.clock] = lambda: NOW + speech.SAME_SEND
+    assert say(c, "is the desk 2 on").status_code == 200  # later: a new line, said the same
+    assert len(speech.saved(tmp_path / "speech", "iphone")) == 2
+
+
+def test_a_line_longer_than_the_box_allows_is_refused(client, tmp_path):
+    c, _, _ = client
+    assert say(c, "x" * (speech.HEARD_MAX + 1)).status_code == 422
+    assert speech.saved(tmp_path / "speech", "iphone") == []
+    assert say(c, "x" * speech.HEARD_MAX).status_code == 200

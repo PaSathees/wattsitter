@@ -2,10 +2,11 @@
 message bar and mic (chat.js, as in every chat), and each line is scored as it comes in.
 After the last line the page shows the scores. Each phone keeps its own set, on the hub."""
 
+import threading
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from wattsitter import config, notify, speech
 from wattsitter.config import Config
@@ -14,6 +15,7 @@ from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
 BASE = "/speech-test"
+ONE_LINE = threading.Lock()  # a line is read, checked and saved as one step
 
 
 def _set(request: Request, cfg: Config) -> tuple[Path, str, list[str], list[speech.Line]]:
@@ -51,14 +53,20 @@ def page(request: Request, cfg: Cfg, key: Secret) -> HTMLResponse:
 
 @router.post(f"{BASE}/say", response_class=HTMLResponse)
 def say(request: Request, tok: Tok, text: Field, cfg: Cfg, key: Secret, now: Now
-        ) -> HTMLResponse:  # fmt: skip
-    """One line read: saved and scored, then the next line, or the scores after the last."""
+        ) -> Response:  # fmt: skip
+    """One line read: saved and scored, then the next line, or the scores after the last.
+    The same words again just after are a second tap on Send: nothing more is saved."""
     require(key, tok, "speech")
+    if len(heard := text.strip()) > speech.HEARD_MAX:
+        raise HTTPException(422, f"A line is at most {speech.HEARD_MAX} characters.")
     folder, phone, names, todo = _set(request, cfg)
-    rows = speech.saved(folder, phone)
-    if len(rows) >= len(todo):
-        raise HTTPException(409, "This set is done. Start again for a new one.")
-    speech.save(folder, phone, todo[len(rows)], text.strip(), now)
+    with ONE_LINE:
+        if speech.just_saved(folder, phone, heard, now):
+            return Response(status_code=204)  # htmx shows nothing for a 204
+        rows = speech.saved(folder, phone)
+        if len(rows) >= len(todo):
+            raise HTTPException(409, "This set is done. Start again for a new one.")
+        speech.save(folder, phone, todo[len(rows)], heard, now)
     rows = speech.saved(folder, phone)
     return pages.TemplateResponse(request, "_speech_said.html", {
         "row": rows[-1], "marks": marks, "names": names, "base": BASE,

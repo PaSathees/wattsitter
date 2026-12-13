@@ -414,6 +414,7 @@ def start_reply(chat_id: int, turns: list[Turn], view: dict[str, Any],
         if run is None:
             run, started = Run(), True
             RUNS[chat_id] = run
+            FAILED.discard(chat_id)  # a retry (a reload): the message waits for it again
     listen = run.listen()
     if started:
         begin(run)

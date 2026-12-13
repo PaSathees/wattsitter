@@ -346,7 +346,8 @@ def test_send_keeps_the_focus_while_an_answer_is_on_its_way():
     assert "send.disabled" not in CHAT_JS
     assert 'send.setAttribute("aria-disabled", String(Boolean(waiting)))' in CHAT_JS
     wait = _block('form.addEventListener("htmx:beforeRequest"')
-    assert 'send.getAttribute("aria-disabled") === "true"' in wait and "e.preventDefault()" in wait
+    assert "blocked()" in wait and "e.preventDefault()" in wait
+    assert 'const blocked = () => send.getAttribute("aria-disabled") === "true"' in CHAT_JS
     assert re.search(r'\.msgbar \.round\[aria-disabled="true"\] \{[^}]*opacity', CSS)
 
 
@@ -358,4 +359,20 @@ def test_an_emptied_box_is_never_called_invalid():
     box = re.search(r"<textarea[^>]*>", bar)
     assert box and "required" not in box.group()
     wait = _block('form.addEventListener("htmx:beforeRequest"')
-    assert "!box.value.trim()" in wait and "e.preventDefault()" in wait
+    assert "blocked()" in wait and "e.preventDefault()" in wait
+
+
+def test_a_send_that_cannot_go_stops_before_every_other_submit_step():
+    """An empty Send, or one while waiting, still fired submit: the starters and the recent
+    chats went, and read aloud stopped, though nothing was sent. The required box had
+    stopped it before submit. Now one listener, first of all, stops it there, and an
+    empty box gets the focus (the keyboard opens; VoiceOver says "Message")."""
+    blocked = r"const blocked = \(\) =>[^;]*aria-disabled[^;]*!box\.value\.trim\(\)"
+    assert re.search(blocked, CHAT_JS)
+    first = 'form.addEventListener("submit", (e) => {  // first: a send that cannot go'
+    assert CHAT_JS.index(first) < CHAT_JS.index('form.addEventListener("submit", () => { follow')
+    stop = _block(first)
+    assert "if (!blocked()) return;" in stop and "e.stopImmediatePropagation();" in stop
+    assert "box.focus()" in stop and "{ capture: true }" in CHAT_JS[CHAT_JS.index(first) :][:600]
+    wait = _block('form.addEventListener("htmx:beforeRequest"')
+    assert "blocked()" in wait  # and htmx checks it too

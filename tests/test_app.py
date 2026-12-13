@@ -450,6 +450,23 @@ def test_a_message_after_a_failed_reply_goes_through(chat, monkeypatch):
     assert 1 not in webchat.FAILED
 
 
+def test_a_retry_clears_the_mark_so_a_message_waits_for_it(chat, monkeypatch):
+    """A reload after a failed reply starts a retry. While it runs, a new message was taken
+    (the chat was still marked), joined the old run, and got no answer of its own."""
+    c, _, tok = chat
+    c.post("/setup/Plug-1/say", data={"text": "hello", "tok": tok})
+    model([[{"type": "text", "text": "never"}]])
+    monkeypatch.setattr(webchat.readings, "connect", lambda path: _raises(OSError("disk"))())
+    c.get(f"/setup/Plug-1/reply?tok={tok}")
+    assert 1 in webchat.FAILED
+    try:  # the reload's retry, started and still running
+        webchat.start_reply(1, [webchat.Turn("owner", "hello")], {}, lambda run: None)
+        assert 1 not in webchat.FAILED
+        assert c.post("/setup/Plug-1/say", data={"text": "again", "tok": tok}).status_code == 409
+    finally:
+        webchat.RUNS.clear()
+
+
 def test_a_busy_hub_lets_the_message_be_sent_again(chat, monkeypatch):
     c, _, tok = chat
     c.post("/setup/Plug-1/say", data={"text": "hello", "tok": tok})

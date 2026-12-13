@@ -28,7 +28,7 @@ class Script:
     def __init__(self, *turns):
         self.turns, self.seen = list(turns), []
 
-    def __call__(self, *, tier, system, messages, tools, on_text=None):
+    def __call__(self, *, tier, system, messages, tools, on_text=None, force=None):
         self.seen.append({"messages": list(messages), "tools": [t["name"] for t in tools]})
         blocks = self.turns.pop(0)
         for b in blocks:
@@ -194,7 +194,7 @@ def test_a_chat_is_kept_and_reopened(tools):
 def test_an_empty_or_refused_reply_gets_a_fixed_sentence(tools):
     assert chat(tools, Script([{"type": "text", "text": "  "}])).text == setup.LOST
 
-    def refuses(*, tier, system, messages, tools, on_text=None):
+    def refuses(*, tier, system, messages, tools, on_text=None, force=None):
         return [{"type": "text", "text": "No."}], "refusal", 1000, 100
 
     assert chat(tools, refuses).text == setup.LOST

@@ -150,7 +150,7 @@ def test_an_ask_chat_about_one_device(home):
     c.post("/ask/say", data={"text": "Is it on?", "tok": TOK})
     seen = []
 
-    def send(*, tier, system, messages, tools, on_text=None):
+    def send(*, tier, system, messages, tools, on_text=None, force=None):
         seen.append(json.dumps(messages))
         return said("Yes."), "end_turn", 10, 10
 

@@ -58,7 +58,7 @@ def test_with_no_name_a_small_model_picks_from_each_devices_room_and_what(house_
     got = focus(house_, script, "Why didn't the telly come on?", before="Desk 2 is on.")
     assert got == ["LG TV"]
     seen = script.seen[0]
-    assert (seen["tier"], seen["tools"]) == ("claude-haiku-5-5", ["pick"])
+    assert (seen["tier"], seen["tools"], seen["force"]) == ("claude-haiku-5-5", ["pick"], "pick")
     asked = seen["messages"][0]["content"]
     assert "- LG TV: media, in the living room, LG TV" in asked
     assert "- 3D printer: printer, in the workshop, 3D printer and its Raspberry Pi" in asked

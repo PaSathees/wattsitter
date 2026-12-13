@@ -196,6 +196,22 @@ def test_the_real_step_sends_tools_with_a_cached_system(monkeypatch):
     assert (stop, tin, tout) == ("tool_use", 1000, 100)
     assert seen["system"] == [{"type": "text", "text": "S", "cache_control": {"type": "ephemeral"}}]
     assert seen["tools"] == tools and seen["output_config"] == {"effort": "low"}
+    assert "tool_choice" not in seen  # the model chooses: a tool, or words
+
+
+def test_the_real_step_can_force_one_tool(monkeypatch):  # the device pick: no thinking first
+    client = anthropic.Anthropic(api_key="test")
+    seen = {}
+
+    def create(**kwargs):
+        seen.update(kwargs)
+        return answer({"type": "tool_use", "id": "t1", "name": "pick", "input": {"devices": []}})
+
+    monkeypatch.setattr(client.messages, "create", create)
+    tools = [{"name": "pick", "description": "d", "input_schema": {"type": "object"}}]
+    llm.claude_step(client)(tier=SMALL, system="S", messages=[{"role": "user", "content": "P"}],
+                            tools=tools, force="pick")  # fmt: skip
+    assert seen["tool_choice"] == {"type": "tool", "name": "pick"}
 
 
 def test_the_real_step_streams_words_when_asked(monkeypatch):
@@ -228,7 +244,7 @@ def test_the_real_step_streams_words_when_asked(monkeypatch):
 def test_step_passes_the_stream_on_only_when_asked(db):
     got = []
 
-    def send(*, tier, system, messages, tools, on_text=None):
+    def send(*, tier, system, messages, tools, on_text=None, force=None):
         got.append(on_text)
         return OK, "end_turn", 10, 1
 
@@ -237,3 +253,17 @@ def test_step_passes_the_stream_on_only_when_asked(db):
     m.step(tier="small", agent="setup", run_id="r", prompt_version="v", system="S",
            messages=[{"role": "user", "content": "hi"}], tools=[], on_text=print)  # fmt: skip
     assert got == [None, print]
+
+
+def test_step_forces_a_tool_only_when_asked(db):
+    got = []
+
+    def send(*, tier, system, messages, tools, on_text=None, force=None):
+        got.append(force)
+        return OK, "end_turn", 10, 1
+
+    m = make(db, send)
+    ask(m)
+    m.step(tier="small", agent="setup", run_id="r", prompt_version="v", system="S",
+           messages=[{"role": "user", "content": "hi"}], tools=[], force="pick")  # fmt: skip
+    assert got == [None, "pick"]

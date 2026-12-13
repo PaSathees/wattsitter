@@ -45,7 +45,7 @@ class Script:
     def __init__(self, *turns):
         self.turns, self.seen = list(turns), []
 
-    def __call__(self, *, tier, system, messages, tools, on_text=None):
+    def __call__(self, *, tier, system, messages, tools, on_text=None, force=None):
         self.seen.append({"messages": list(messages), "tools": [t["name"] for t in tools],
                           "tier": tier.model})  # fmt: skip
         return self.turns.pop(0), "tool_use", 2000, 200

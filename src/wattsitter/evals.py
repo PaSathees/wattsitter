@@ -223,9 +223,10 @@ def _setup_sample(send: StepSend, cfg: Config) -> Sample:
     steps: list[list[Block]] = []
 
     def listen(*, tier: Tier, system: str, messages: list[Message], tools: list[Schema],
-               on_text: OnText | None = None) -> tuple[list[Block], str, int, int]:  # fmt: skip
+               on_text: OnText | None = None, force: str | None = None
+               ) -> tuple[list[Block], str, int, int]:  # fmt: skip
         blocks, stop, tokens_in, tokens_out = send(tier=tier, system=system, messages=messages,
-                                                   tools=tools)  # fmt: skip
+                                                   tools=tools, force=force)  # fmt: skip
         steps.append(blocks)
         return blocks, stop, tokens_in, tokens_out
 
@@ -317,9 +318,10 @@ def _sample(ev: Eval, signal: str, send: StepSend, cfg: Config) -> Sample:
     steps: list[list[Block]] = []
 
     def listen(*, tier: Tier, system: str, messages: list[Message], tools: list[Schema],
-               on_text: OnText | None = None) -> tuple[list[Block], str, int, int]:  # fmt: skip
+               on_text: OnText | None = None, force: str | None = None
+               ) -> tuple[list[Block], str, int, int]:  # fmt: skip
         blocks, stop, tokens_in, tokens_out = send(tier=tier, system=system, messages=messages,
-                                                   tools=tools)  # fmt: skip
+                                                   tools=tools, force=force)  # fmt: skip
         steps.append(blocks)
         return blocks, stop, tokens_in, tokens_out
 
@@ -336,7 +338,8 @@ def _replay(steps: list[list[Block]], eid: str) -> StepSend:
     left = list(steps)
 
     def send(*, tier: Tier, system: str, messages: list[Message], tools: list[Schema],
-             on_text: OnText | None = None) -> tuple[list[Block], str, int, int]:  # fmt: skip
+             on_text: OnText | None = None, force: str | None = None
+             ) -> tuple[list[Block], str, int, int]:  # fmt: skip
         if not left:
             raise Stale(f"{eid} asked for a step that was not recorded: the checks changed."
                         " Run it live.")  # fmt: skip
@@ -415,9 +418,10 @@ def _plan_sample(pe: PlanEval, send: StepSend, cfg: Config) -> Sample:
     steps: list[list[Block]] = []
 
     def listen(*, tier: Tier, system: str, messages: list[Message], tools: list[Schema],
-               on_text: OnText | None = None) -> tuple[list[Block], str, int, int]:  # fmt: skip
+               on_text: OnText | None = None, force: str | None = None
+               ) -> tuple[list[Block], str, int, int]:  # fmt: skip
         blocks, stop, tokens_in, tokens_out = send(tier=tier, system=system, messages=messages,
-                                                   tools=tools)  # fmt: skip
+                                                   tools=tools, force=force)  # fmt: skip
         steps.append(blocks)
         return blocks, stop, tokens_in, tokens_out
 
@@ -524,9 +528,10 @@ def _review_sample(re_: ReviewEval, send: StepSend, cfg: Config) -> Sample:
     steps: list[list[Block]] = []
 
     def listen(*, tier: Tier, system: str, messages: list[Message], tools: list[Schema],
-               on_text: OnText | None = None) -> tuple[list[Block], str, int, int]:  # fmt: skip
+               on_text: OnText | None = None, force: str | None = None
+               ) -> tuple[list[Block], str, int, int]:  # fmt: skip
         blocks, stop, tokens_in, tokens_out = send(tier=tier, system=system, messages=messages,
-                                                   tools=tools)  # fmt: skip
+                                                   tools=tools, force=force)  # fmt: skip
         steps.append(blocks)
         return blocks, stop, tokens_in, tokens_out
 
@@ -665,9 +670,10 @@ def _ask_sample(ae: AskEval, send: StepSend, cfg: Config) -> Sample:
     steps: list[list[Block]] = []
 
     def listen(*, tier: Tier, system: str, messages: list[Message], tools: list[Schema],
-               on_text: OnText | None = None) -> tuple[list[Block], str, int, int]:  # fmt: skip
+               on_text: OnText | None = None, force: str | None = None
+               ) -> tuple[list[Block], str, int, int]:  # fmt: skip
         blocks, stop, tokens_in, tokens_out = send(tier=tier, system=system, messages=messages,
-                                                   tools=tools)  # fmt: skip
+                                                   tools=tools, force=force)  # fmt: skip
         steps.append(blocks)
         return blocks, stop, tokens_in, tokens_out
 

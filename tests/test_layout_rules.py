@@ -348,3 +348,14 @@ def test_send_keeps_the_focus_while_an_answer_is_on_its_way():
     wait = _block('form.addEventListener("htmx:beforeRequest"')
     assert 'send.getAttribute("aria-disabled") === "true"' in wait and "e.preventDefault()" in wait
     assert re.search(r'\.msgbar \.round\[aria-disabled="true"\] \{[^}]*opacity', CSS)
+
+
+def test_an_emptied_box_is_never_called_invalid():
+    """VoiceOver said "Invalid data" after each Send: the box was required, and emptying it
+    after a send made it invalid. It also said "Required" on the box. The box is not
+    required now; the guard before a request stops an empty one, and the hub says 422."""
+    bar = (WEB / "templates" / "_msgbar.html").read_text()
+    box = re.search(r"<textarea[^>]*>", bar)
+    assert box and "required" not in box.group()
+    wait = _block('form.addEventListener("htmx:beforeRequest"')
+    assert "!box.value.trim()" in wait and "e.preventDefault()" in wait

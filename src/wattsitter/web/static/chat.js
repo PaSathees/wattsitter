@@ -118,8 +118,11 @@
   new MutationObserver(watch).observe(chat, { childList: true, subtree: true, attributes: true,
                                               attributeFilter: ["aria-busy"] });
   watch();
-  form.addEventListener("htmx:beforeRequest", (e) => {  // a tap or Enter while waiting
-    if (e.target === form && send.getAttribute("aria-disabled") === "true") e.preventDefault();
+  // A tap or Enter while waiting, or on an empty box, sends nothing. The box is not
+  // required: emptied after a send, VoiceOver called it "Invalid data".
+  form.addEventListener("htmx:beforeRequest", (e) => {
+    if (e.target !== form) return;
+    if (send.getAttribute("aria-disabled") === "true" || !box.value.trim()) e.preventDefault();
   });
 
   // A screen reader hears each reply once, when it is done. The chat is not a live region:

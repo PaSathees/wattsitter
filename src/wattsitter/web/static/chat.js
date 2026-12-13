@@ -138,7 +138,7 @@
   if (told) document.body.addEventListener("htmx:load", (e) => {
     const el = e.detail.elt;
     if (!form.isConnected || el === document.body || !el.querySelector) return;
-    const reply = el.matches("[data-say]") ? el : el.querySelector("[data-say]");
+    const reply = el.matches("[data-fresh]") ? el : el.querySelector("[data-fresh]");
     if (reply) tell(reply.dataset.say || reply.innerText);
     else if (el.matches("#chat section.card")) tell(el.innerText);  // a draft, or a tap's result
   }, { signal: leave.signal });
@@ -285,10 +285,7 @@
   };
   const retire = () => { leave.abort(); hush(); };  // a newer copy of this file took over
   window.wattsitterLeave = retire;
-  let last = "";  // the reply said last: a redraw does not say it twice
   const say = (text) => {
-    if (text === last) return;
-    last = text;
     hush();
     const parts = pieces(text);
     if (!parts.length) return;
@@ -308,14 +305,16 @@
       on = !on;
       show();
       try { localStorage.setItem("wattsitter-speak", on ? "1" : "0"); } catch (_) {}
-      if (on) { last = ""; say("Replies will be read aloud."); } else hush();
+      if (on) say("Replies will be read aloud."); else hush();
     });
     form.addEventListener("submit", () => { wake(); hush(); });  // a new question
     document.body.addEventListener("htmx:load", (e) => {  // a finished reply arrived
       if (!form.isConnected) { retire(); return; }  // this page is gone, with no chat now
       const el = e.detail.elt;
       if (!on || el === document.body || !el.querySelector) return;
-      const said = el.matches("[data-say]") ? el : el.querySelector("[data-say]");
+      // Only a reply just streamed in is marked (data-fresh): a redraw shows replies
+      // unmarked, so it reads nothing again, and the same words twice are read twice.
+      const said = el.matches("[data-fresh]") ? el : el.querySelector("[data-fresh]");
       if (said) say(said.dataset.say || said.innerText);  // "26 watts", made by the page
     }, { signal: leave.signal });
   }

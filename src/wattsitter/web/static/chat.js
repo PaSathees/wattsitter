@@ -345,7 +345,18 @@
     return out;
   };
   // English as the owner speaks it: their own English if the browser has one, else British.
-  const lang = (navigator.languages || [navigator.language]).find((l) => /^en-/i.test(l)) || "en-GB";
+  // A regional English the recogniser lacks (en-LK) falls back to British once.
+  let lang = (navigator.languages || [navigator.language]).find((l) => /^en-/i.test(l)) || "en-GB";
+  // Why the mic failed, by the browser's code, in the note above the box (the box's hint
+  // has room for about 14 letters).
+  const MIC_WHY = {
+    "not-allowed": "The mic is blocked for this page. Allow it in the browser's site settings.",
+    "service-not-allowed": "Speech to text is off on this phone. Turn on Dictation (iPhone) or Google voice input (Android).",
+    "audio-capture": "No mic found, or another app is using it.",
+    "network": "Speech to text needs the internet. Type instead.",
+    "language-not-supported": "This phone cannot turn English speech into text. Type instead.",
+  };
+  const LISTENING = note.innerHTML;
   const stop = () => {
     const e = ear;
     ear = null;
@@ -376,12 +387,22 @@
     e.onerror = (err) => {
       if (err.error === "no-speech" || err.error === "aborted") return;
       if (before && err.error === "not-allowed") { pause(); return; }  // a restart, no tap
-      box.placeholder = "Could not use the mic. Type instead.";
-      stop();
+      if (err.error === "language-not-supported" && lang !== "en-GB") {
+        lang = "en-GB";
+        try { round(); } catch (_) { oops(MIC_WHY[err.error]); }
+        return;
+      }
+      oops(MIC_WHY[err.error] || `Could not use the mic (${err.error}). Type instead.`);
     };
     ear = e;
     began = Date.now();
     e.start();
+  };
+  const oops = (why) => {  // the mic failed: say why, where it stays until the next try
+    stop();
+    note.textContent = why;
+    note.hidden = false;
+    tell(why);
   };
   const pause = () => {  // the browser stopped listening on its own
     stop();
@@ -394,8 +415,9 @@
     before = box.value;
     mic.classList.add("listening");
     mic.setAttribute("aria-label", "Stop listening");
+    note.innerHTML = LISTENING;
     note.hidden = false;
     try { round(); } catch (_) { stop(); }
   });
-  form.addEventListener("submit", () => { if (ear) stop(); });
+  form.addEventListener("submit", stop);  // stops listening, and clears a mic failure
 })();

@@ -9,7 +9,9 @@ from tests.test_app import KEY, NOW
 from tests.test_home import STATUS, cfg_of
 from wattsitter import app as web
 from wattsitter import notify, store
+from wattsitter.agents import assistant
 from wattsitter.config import Goal
+from wattsitter.web import chat as webchat
 
 TOK = notify.token(KEY, "ask")
 
@@ -262,3 +264,54 @@ def test_a_chat_from_an_earlier_day_is_folded_with_its_first_words(client):
     assert "Why is the fan on?" in fold.split("</summary>")[0] and "2 messages" in fold
     assert "It is warm." in fold  # inside, a tap away
     assert got.count('<details class="tl-fold">') == 1  # today's chat stays open
+
+
+def asked_at(db, ago):
+    """An open Ask chat with one question and its answer, the answer `ago` before NOW."""
+    chat = store.open_assistant(db, site_id=1, now=NOW - ago - timedelta(minutes=2))
+    store.add_turn(db, chat_id=chat, site_id=1, role="agent", text=assistant.GREETING,
+                   now=NOW - ago - timedelta(minutes=2))  # fmt: skip
+    store.add_turn(db, chat_id=chat, site_id=1, role="owner", text="Is the fan on?",
+                   now=NOW - ago - timedelta(minutes=1))  # fmt: skip
+    store.add_turn(db, chat_id=chat, site_id=1, role="agent", text="It is off.", now=NOW - ago)
+    return chat
+
+
+def test_the_chat_at_the_foot_shows_under_all_and_wattsitter_only(client):
+    """Under the Housemate or the Planner, the Wattsitter chat still showed at the foot."""
+    c, db, _ = client
+    asked_at(db, timedelta(minutes=7))
+    assert "Is the fan on?" in page(c, "/timeline?who=assistant")
+    planner = page(c, "/timeline?who=planner")
+    assert "Is the fan on?" not in planner and '<div class="chat" id="chat"> </div>' in planner
+
+
+def test_a_chat_quiet_for_an_hour_moves_into_the_feed_at_its_time(client):
+    """The open chat never ended, so a morning's talk sat under the evening's posts. Quiet
+    for an hour, it is closed: it shows in the feed at its time, and a new chat starts."""
+    c, db, _ = client
+    chat = asked_at(db, timedelta(hours=2))
+    got = page(c)
+    assert '<section class="tl-chat"' in got
+    assert got.index("Is the fan on?") < got.index('id="chat"')  # in the feed, above the foot
+    assert '<div class="chat" id="chat"> </div>' in got  # a new chat at the foot
+    found = store.chat(db, chat_id=chat)
+    assert found and found.status == "closed"
+
+
+def test_a_chat_stays_open_within_the_hour(client):
+    c, db, _ = client
+    asked_at(db, timedelta(minutes=50))
+    assert page(c).index('id="chat"') < page(c).index("Is the fan on?")  # still at the foot
+
+
+def test_a_quiet_chat_stays_open_while_its_reply_runs(client):
+    c, db, _ = client
+    chat = asked_at(db, timedelta(hours=2))
+    webchat.RUNS[chat] = webchat.Run()  # a reply is running
+    try:
+        page(c)
+    finally:
+        webchat.RUNS.clear()
+    found = store.chat(db, chat_id=chat)
+    assert found and found.status == "open"

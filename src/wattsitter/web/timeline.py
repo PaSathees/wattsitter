@@ -45,8 +45,9 @@ def page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, who: str =
          days: int = WEEK, plug: str | None = None, said: str = "", sig: str = ""
          ) -> HTMLResponse:  # fmt: skip
     """The last `days` days, by day, oldest day first, with a plug not set up yet last, then
-    the open chat. ?plug=X makes the chat about that device; ?plug= about any again. said
-    and sig: a toast after a tap here (signed, so a link cannot put words on the page)."""
+    the open chat (under All and Wattsitter only). ?plug=X makes the chat about that device;
+    ?plug= about any again. said and sig: a toast after a tap here (signed, so a link
+    cannot put words on the page)."""
     db, site = data
     who = who if who in FILTERS else ""
     days = min(max(days, WEEK), MOST)
@@ -67,6 +68,7 @@ def page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, who: str =
     month = fmt.month_status(db, cfg, site, now)
     turns = chat.log(db, site, chat_id)
     name = ask.about(cfg, db, site, chat_id)
+    talk = who in ("", "assistant")  # the chat at the foot is Wattsitter's: not in a filter
     return pages.TemplateResponse(request, "timeline.html", {
         **ask.chat_view(db, chat_id, key), "title": "Timeline", "page": "timeline", "who": who,
         "filters": FILTERS, "days": by_day(found, looks, plugs, now.astimezone(zone).date(), zone,
@@ -74,8 +76,8 @@ def page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, who: str =
         "said": toast(said, sig, key), "ask_tok": notify.token(key, "ask"),
         "earlier": days + WEEK if days < MOST else None, "unknown": unknown,
         "month": month and fmt.goal_view(month),
-        "turns": turns[1:] if any(t.role == "owner" for t in turns) else [],  # no greeting
-        "waiting": turns[-1].role == "owner",
+        "turns": turns[1:] if talk and any(t.role == "owner" for t in turns) else [],
+        "waiting": talk and turns[-1].role == "owner", "talk": talk,
         "hint": "Ask about it" if name else "Ask Wattsitter",
         "clear": "/timeline?plug=" if name else ""})  # fmt: skip
 

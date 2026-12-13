@@ -1,0 +1,17 @@
+{%- from "_message.html" import message -%}
+{#- The mic test's parts (EV-48): a line to read, what the phone heard with its scores, and
+    the scores of the whole set. -#}
+{%- macro ask(n, total, line) -%}
+{% call message("assistant") %}<div class="bubble agent">Line {{ n }} of {{ total }}. Read:<br><b>{{ line.text }}</b></div>{% endcall %}
+{%- endmacro -%}
+{%- macro heard(row, scores) -%}
+{% call message("owner") %}<div class="bubble owner">{{ row.heard or "(nothing heard)" }}</div><p class="caption">{{ scores | join(" · ") }}</p>{% endcall %}
+{%- endmacro -%}
+{%- macro result(s, total, base, tok) -%}
+{% call message("assistant") %}<div class="bubble agent">All {{ total }} lines read.<br>
+<b>Words right {{ "%.0f" | format((1 - s.wer) * 100) }}%</b>
+{%- if s.keys[1] %}<br><b>Numbers and times right {{ "%.0f" | format(s.keys[0] / s.keys[1] * 100) }}%</b> ({{ s.keys[0] }} of {{ s.keys[1] }}){% endif %}
+{%- if s.devices[1] %}<br><b>Devices found {{ "%.0f" | format(s.devices[0] / s.devices[1] * 100) }}%</b> ({{ s.devices[0] }} of {{ s.devices[1] }}){% endif %}
+{%- for r in s.worst %}{% if loop.first %}<br><br>Most missed:{% endif %}<br>Said: {{ r.line.text }}<br>Heard: {{ r.heard or "(nothing)" }}{% endfor %}</div>
+<form method="post" action="{{ base }}/again"><input type="hidden" name="tok" value="{{ tok }}"><button class="btn btn-secondary">Start again</button></form>{% endcall %}
+{%- endmacro -%}

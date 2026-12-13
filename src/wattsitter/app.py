@@ -28,6 +28,7 @@ from wattsitter.web import (
     notifications,
     patterns,
     plan,
+    speech,
     timeline,
     voice,
 )
@@ -70,6 +71,7 @@ app.include_router(assistant.router)
 app.include_router(plan.router)
 app.include_router(timeline.router)
 app.include_router(voice.router)
+app.include_router(speech.router)
 
 
 @app.exception_handler(actuator.CannotSend)

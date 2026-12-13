@@ -1,0 +1,3 @@
+{%- from "_speech.html" import ask, heard, result -%}
+{{ heard(row, marks(row, names)) }}
+{% if next %}{{ ask(n, total, next) }}{% else %}{{ result(result_, total, base, tok) }}{% endif %}

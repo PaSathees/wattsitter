@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 
 from tests.test_review import Script, say, use
-from wattsitter import evals, goal, house, store
+from wattsitter import evals, goal, house, store, words
 from wattsitter.agents import context
 from wattsitter.llm import Llm
 
@@ -39,12 +39,12 @@ def pick(*devices):
      ("desk 22 is new", [])],
 )  # fmt: skip
 def test_a_name_counts_as_written_whatever_its_case_or_spaces(said, found):
-    assert context.named(said, NAMES) == found
+    assert words.named(said, NAMES) == found
 
 
 def test_a_short_name_is_not_found_inside_a_longer_word():
-    assert context.named("What a fantastic day", ["Fan"]) == []
-    assert context.named("Is the fan on?", ["Fan"]) == ["Fan"]
+    assert words.named("What a fantastic day", ["Fan"]) == []
+    assert words.named("Is the fan on?", ["Fan"]) == ["Fan"]
 
 
 def test_a_device_named_in_the_message_needs_no_model_call(house_):

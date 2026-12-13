@@ -255,8 +255,8 @@ def test_a_redrawn_page_stops_the_chat_before_it():
     assert "if (window.wattsitterLeave) window.wattsitterLeave();" in CHAT_JS
     assert "window.wattsitterLeave = retire;" in CHAT_JS
     page_wide = len(re.findall(r"document(?:\.body)?\.addEventListener\(", CHAT_JS))
-    assert page_wide == CHAT_JS.count("signal: leave.signal") == 3  # each ended by retire()
-    assert "if (!form.isConnected) { retire(); return; }" in _block("htmx:load")
+    assert page_wide == CHAT_JS.count("signal: leave.signal") == 4  # each ended by retire()
+    assert "if (!form.isConnected) { retire(); return; }" in _block("// a finished reply arrived")
 
 
 def test_the_first_tap_never_cuts_a_reply_short():
@@ -296,3 +296,55 @@ def test_one_hush_stops_both_voices():
     hush = re.search(r"const hush = \(\) => \{[^}]*\}", CHAT_JS)
     assert hush and "player.pause()" in hush.group() and "voice.cancel()" in hush.group()
     assert "voice.cancel()" not in CHAT_JS.replace(hush.group(), "")  # only through hush
+
+
+def test_a_screen_reader_hears_a_reply_once_when_it_is_done():
+    """VoiceOver on an iPhone read a reply as it streamed in, then again when done: the chat
+    was a live region, and it ignores aria-busy. Now the chat is not live, and the finished
+    reply's spoken words go to one status line in the message bar, read aloud or not."""
+    for name in ("timeline.html", "chat.html"):
+        page = (WEB / "templates" / name).read_text()
+        assert '<div class="chat" id="chat">' in page, name
+    bar = (WEB / "templates" / "_msgbar.html").read_text()
+    assert '<p class="sr" id="told" role="status"></p>' in bar
+    heard = _block('if (told) document.body.addEventListener("htmx:load"')
+    assert "tell(reply.dataset.say || reply.innerText)" in heard
+    assert CHAT_JS.index("const told = ") < CHAT_JS.index("if ((voice || player) && speak)")
+    assert 'tell("No answer came.")' in CHAT_JS
+
+
+def test_a_tap_on_a_draft_and_the_draft_itself_are_heard_too():
+    """A draft, and what Do it or Drop did, are cards with no spoken words (data-say). Once
+    the chat stopped being live, VoiceOver said nothing after Do it."""
+    heard = _block('if (told) document.body.addEventListener("htmx:load"')
+    assert 'else if (el.matches("#chat section.card")) tell(el.innerText)' in heard
+
+
+def test_the_status_line_empties_so_a_swipe_and_a_repeat_work():
+    """The hidden line stayed in the reading order with the last reply, so a swipe to the
+    message bar read it again; and the same words twice were no change, so not read.
+    tell() empties it first, says it a moment later, then empties it again. Words that
+    come together (a reply and its draft) are said together."""
+    tell = re.search(r"const tell = \(text\) => \{.*?\n  \};", CHAT_JS, re.S)
+    assert tell, "tell() is missing"
+    body = tell.group()
+    assert body.index('told.textContent = "";') < body.index("told.textContent = soon;")
+    assert "clearTimeout(toldAt)" in body and "soon = soon ? `${soon}\\n${text}` : text" in body
+    assert re.search(r"setTimeout\(\(\) => \{ told\.textContent = \"\"; \}, TOLD_MS\)", body)
+    assert re.search(r"const TOLD_MS = \d+;", CHAT_JS)
+    assert CHAT_JS.count("told.textContent = ") == 3  # only in tell()
+
+
+def test_a_screen_reader_hears_when_an_answer_starts():
+    """After Send there was silence until the reply (up to 12 s on the hub)."""
+    assert re.search(r"if \(waiting && !late\) \{[^}]*tell\(\"Thinking it over\.\"\)", CHAT_JS)
+
+
+def test_send_keeps_the_focus_while_an_answer_is_on_its_way():
+    """A disabled button drops the focus, so after Send VoiceOver jumped to the page's top.
+    Send is marked aria-disabled instead, and a tap or Enter while waiting sends nothing."""
+    assert "send.disabled" not in CHAT_JS
+    assert 'send.setAttribute("aria-disabled", String(Boolean(waiting)))' in CHAT_JS
+    wait = _block('form.addEventListener("htmx:beforeRequest"')
+    assert 'send.getAttribute("aria-disabled") === "true"' in wait and "e.preventDefault()" in wait
+    assert re.search(r'\.msgbar \.round\[aria-disabled="true"\] \{[^}]*opacity', CSS)

@@ -73,7 +73,7 @@
   </article>
 {% endfor %}
 </div>
-<div class="chat" id="chat" role="log" aria-live="polite">
+<div class="chat" id="chat">
   {% for t in turns %}{% include "_turn.html" %}{% endfor %}
   {% if draft %}{% include draft_tpl %}{% endif %}
   {% if waiting %}{% include "_reply.html" %}{% endif %}

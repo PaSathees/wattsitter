@@ -132,7 +132,7 @@ def test_one_message_box_asks_wattsitter(client):
 
 def test_the_open_chat_shows_once_at_the_foot(client):
     c, db, _ = client
-    assert '<div class="chat" id="chat" role="log" aria-live="polite"> </div>' in page(c)
+    assert '<div class="chat" id="chat"> </div>' in page(c)
     chat = store.open_assistant(db, site_id=1, now=NOW - timedelta(minutes=9))
     store.add_turn(db, chat_id=chat, site_id=1, role="owner", text="Is the fan on?",
                    now=NOW - timedelta(minutes=8))  # fmt: skip

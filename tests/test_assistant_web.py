@@ -157,3 +157,16 @@ def test_a_draft_from_an_older_version_is_dropped(home):
     chat = store.open_assistant(db, site_id=1, now=NOW)
     store.set_draft(db, chat_id=chat, draft={"action": "habit"})
     assert c.get("/ask").status_code == 200
+
+
+def test_talk_it_over_goes_through_after_a_failed_reply(home):
+    """The plan's Talk it over said "Wait for the reply first" for good after a failure."""
+    c, db, _, _ = home
+    c.get("/ask")
+    c.post("/ask/say", data={"text": "What is on?", "tok": TOK})
+    web.app.dependency_overrides[web.stepper] = lambda: None  # no key: the reply fails
+    assert "Something went wrong" in events(c.get(f"/ask/reply?tok={TOK}").text)[-1][1]
+    r = c.post("/ask/talk", data={"text": "Talk over the Desk 2 change.", "tok": TOK},
+               follow_redirects=False)  # fmt: skip
+    assert r.headers["location"] == "/timeline#chat"
+    assert [role for _, role, _ in store.turns(db, chat_id=1)] == ["agent", "owner", "owner"]

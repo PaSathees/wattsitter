@@ -127,6 +127,13 @@ AGENT = {"ask": "assistant", "review": "review", "setup": "setup"}  # a run's ag
 CAUSE = {"ask": "your question"}  # what starts a chat reply; else "your message"
 RUNS: dict[int, Run] = {}  # chat id -> its reply in progress
 RUNS_LOCK = threading.Lock()
+FAILED: set[int] = set()  # chats whose last reply failed: said, not saved, so one may send again
+
+
+def due(db: Connection, chat_id: int) -> bool:
+    """Is a reply to the owner's last message still to come? Not when it failed: then the
+    owner may send again, and the new message's reply tries again. Call under RUNS_LOCK."""
+    return store.turns(db, chat_id=chat_id)[-1][1] == "owner" and chat_id not in FAILED
 
 
 @router.get("/setup/{plug}", response_class=HTMLResponse, dependencies=[Shell])
@@ -163,8 +170,9 @@ def take(request: Request, data: tuple[Connection, int], chat_id: int, text: str
     RUNS_LOCK, so two quick sends cannot both pass. The text is checked first (`said`)."""
     db, site = data
     with RUNS_LOCK:
-        if store.turns(db, chat_id=chat_id)[-1][1] == "owner":
+        if due(db, chat_id):
             raise HTTPException(409, "Wait for the reply to your last message first.")
+        FAILED.discard(chat_id)  # this message's reply is due now
         store.add_turn(db, chat_id=chat_id, site_id=site, role="owner", text=text, now=now)
     return pages.TemplateResponse(
         request,
@@ -335,11 +343,10 @@ def answer_with(cfg: Config, site: int, chat_id: int, now: datetime, model: Step
     work(tools, llm, earlier reads, on_event) gives the agent's reply. tools: the chat's
     tools from the base ones (the Planner's by default). keep_draft: a reply with no draft
     keeps the one before (the setup chat's card). The reply, its steps, run, reads and draft
-    are saved; a failure is said, not saved, so sending again retries it."""
+    are saved; a failure is said, not saved, and marked (FAILED), so sending again retries it."""
     db = energy = None
     if not AT_ONCE.acquire(blocking=False):
-        run.put(("done", (Turn("agent", "Busy with another reply. Send it again in a moment."),
-                          None)))  # fmt: skip
+        _failed(chat_id, run, "Busy with another reply. Send it again in a moment.")
         end(chat_id, run)
         return
     try:
@@ -368,20 +375,25 @@ def answer_with(cfg: Config, site: int, chat_id: int, now: datetime, model: Step
         used = store.packs(db, site_id=site, run_ids=[run_id]).get(run_id, "")
         run.put(("done", (Turn("agent", r.text, tuple(r.tools), run_id, secs, used), r.draft)))
     except OverBudget as err:
-        why = ("This month's model budget is used up." if "month" in str(err)
-               else "That reply hit its cost cap. Try a shorter message.")  # fmt: skip
-        run.put(("done", (Turn("agent", why), None)))
+        _failed(chat_id, run, "This month's model budget is used up." if "month" in str(err)
+                else "That reply hit its cost cap. Try a shorter message.")  # fmt: skip
     except Unreachable:
-        run.put(("done", (Turn("agent", "I can't reach the model now. Send it again later."),
-                          None)))  # fmt: skip
+        _failed(chat_id, run, "I can't reach the model now. Send it again later.")
     except Exception as err:  # e.g. no key, no readings yet: say it, keep the chat
-        run.put(("done", (Turn("agent", f"Something went wrong: {err}"), None)))
+        _failed(chat_id, run, f"Something went wrong: {err}")
     finally:
         AT_ONCE.release()
         for conn in (db, energy):
             if conn is not None:
                 conn.close()
         end(chat_id, run)
+
+
+def _failed(chat_id: int, run: Run, why: str) -> None:
+    """Say why a reply failed, and mark the chat, so the owner may send again."""
+    with RUNS_LOCK:
+        FAILED.add(chat_id)
+    run.put(("done", (Turn("agent", why), None)))
 
 
 def planner_tools(base: Tools) -> Any:  # noqa: ANN401
@@ -402,6 +414,7 @@ def start_reply(chat_id: int, turns: list[Turn], view: dict[str, Any],
         if run is None:
             run, started = Run(), True
             RUNS[chat_id] = run
+            FAILED.discard(chat_id)  # a retry (a reload): the message waits for it again
     listen = run.listen()
     if started:
         begin(run)

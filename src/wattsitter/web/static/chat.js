@@ -26,6 +26,18 @@
   new MutationObserver(() => { if (follow) toEnd(); })
     .observe(chat, { childList: true, subtree: true, characterData: true });
   if (shown) shown.scrollIntoView({ block: "center" }); else toEnd();
+  // A send that cannot go: an empty box, or an answer still on its way (Send is
+  // aria-disabled, below). It stops here, before htmx and every other submit step (the
+  // starters, read aloud, the mic). The box is not required: emptied after a send,
+  // VoiceOver called it "Invalid data". An empty box gets the focus instead.
+  const send = form.querySelector("button.primary");
+  const blocked = () => send.getAttribute("aria-disabled") === "true" || !box.value.trim();
+  form.addEventListener("submit", (e) => {  // first: a send that cannot go
+    if (!blocked()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!box.value.trim()) box.focus();
+  }, { capture: true });
   form.addEventListener("submit", () => { follow = true; });
   // Empty the box once the message is sent (here, not in an hx-on attribute: those need
   // eval, which the content policy forbids).
@@ -72,7 +84,6 @@
   // While an answer is on its way: Send waits (a second tap would send twice), and if no
   // answer comes in time, say so with a way to load the chat again. Once an answer with a
   // run has come, the header's link to this chat's log shows.
-  const send = form.querySelector("button.primary");
   const told = document.getElementById("told");
   const log = document.getElementById("chat-log");
   const LATE_MS = 120000;
@@ -118,8 +129,8 @@
   new MutationObserver(watch).observe(chat, { childList: true, subtree: true, attributes: true,
                                               attributeFilter: ["aria-busy"] });
   watch();
-  form.addEventListener("htmx:beforeRequest", (e) => {  // a tap or Enter while waiting
-    if (e.target === form && send.getAttribute("aria-disabled") === "true") e.preventDefault();
+  form.addEventListener("htmx:beforeRequest", (e) => {  // htmx checks it too
+    if (e.target === form && blocked()) e.preventDefault();
   });
 
   // A screen reader hears each reply once, when it is done. The chat is not a live region:

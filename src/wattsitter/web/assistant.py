@@ -143,8 +143,9 @@ def talk(text: Field, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResp
     db, site = data
     chat_id, _ = open_chat(db, site, now)
     with chat.RUNS_LOCK:  # one step with /ask/say, so a message never loses its reply
-        due = store.chat_log(db, chat_id=chat_id)[-1].role == "owner"
+        due = chat.due(db, chat_id)
         if not due:
+            chat.FAILED.discard(chat_id)  # this message's reply is due now
             store.add_turn(db, chat_id=chat_id, site_id=site, role="owner", text=text, now=now)
     if due:
         wait = toast_url("/timeline", "Wait for the reply first, then talk it over.", key)

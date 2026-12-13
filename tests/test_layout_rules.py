@@ -376,3 +376,13 @@ def test_a_send_that_cannot_go_stops_before_every_other_submit_step():
     assert "box.focus()" in stop and "{ capture: true }" in CHAT_JS[CHAT_JS.index(first) :][:600]
     wait = _block('form.addEventListener("htmx:beforeRequest"')
     assert "blocked()" in wait  # and htmx checks it too
+
+
+def test_the_same_reply_twice_is_read_both_times():
+    """Read aloud skipped a reply with the same words as the one before ("Hi" twice): it
+    matched text, to keep a redraw from reading a reply again. Now the stream marks each
+    new reply (data-fresh), and only marked replies are read and told; a redraw renders
+    replies unmarked."""
+    assert "text === last" not in CHAT_JS and "let last" not in CHAT_JS
+    assert 'querySelector("[data-say]")' not in CHAT_JS
+    assert CHAT_JS.count('el.matches("[data-fresh]") ? el : el.querySelector("[data-fresh]")') == 2

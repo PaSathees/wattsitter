@@ -272,7 +272,8 @@ def test_a_message_is_saved_and_its_reply_streams(chat):
     assert got[:4] == [("step", one), ("step", one + two), ("step", one + two + three),
                        ("step", one + two + three + one)]  # fmt: skip
     assert got[4] == ("text", "Which room?")
-    assert got[-1][0] == "done" and 'data-say="Which room?"><p>Which room?</p></div>' in got[-1][1]
+    fresh = 'data-say="Which room?" data-fresh><p>Which room?</p></div>'  # read aloud once
+    assert got[-1][0] == "done" and fresh in got[-1][1]
     assert [role for _, role, _ in store.turns(db, chat_id=1)] == ["agent", "owner", "agent"]
     found = store.chat(db, chat_id=1)
     assert found is not None and [a for a, _ in found.reads] == [
@@ -307,7 +308,7 @@ def test_a_reload_while_answered_shows_the_answer_without_a_model_call(chat):
     web.app.dependency_overrides[web.stepper] = lambda: None
     ((kind, html),) = events(c.get(f"/setup/Plug-1/reply?tok={tok}").text)
     assert kind == "done" and html.startswith('<div class="turn">')
-    assert '<div class="bubble agent rich" data-say="Which room?"><p>Which room?</p></div>' in html
+    assert '<div class="bubble agent rich" data-say="Which room?" data-fresh><p>Which room?' in html
     assert "<b>Wattsitter</b>" in html
 
 

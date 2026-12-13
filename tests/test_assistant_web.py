@@ -44,6 +44,8 @@ def test_a_question_and_its_streamed_answer(home):
     assert got[:3] == [("step", read), ("step", read + get),
                        ("step", read + get + "<li>Thinking it over</li>")]  # fmt: skip
     assert got[3] == ("text", "Desk 2 is on.") and "<p>Desk 2 is on.</p></div>" in got[-1][1]
+    assert "data-fresh" in got[-1][1]  # a new reply: read aloud and told once
+    assert "data-fresh" not in c.get("/ask").text  # the same reply on a page: never again
     assert [role for _, role, _ in store.turns(db, chat_id=1)] == ["agent", "owner", "agent"]
 
 

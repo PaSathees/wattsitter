@@ -4,7 +4,8 @@
     things"), a chip per tool it used, then the bubble. Chips link to the run on Activity
     when it has calls (secs set). A Why? answer (run event:N) is the Housemate's; in Ask,
     an answer that used the Planner's tools shows "Planner joined" first. What I used: the
-    facts the agent read first (C2), folded. The owner's words wear a person. -#}
+    facts the agent read first (C2), folded. The owner's words wear a person. fresh: a
+    reply just streamed in (data-fresh), the one to read aloud and tell. -#}
 {% if t.role == "agent" %}
 {%- set who = "housemate" if t.run_id.startswith("event:") else turn_animal -%}
 {%- set run = "/activity/runs/" ~ t.run_id if t.secs is not none else "" -%}
@@ -17,6 +18,6 @@
   {% if run %}<a class="chip run" href="{{ run }}">{{ icon("log") }}steps · {{ "%.1f" | format(t.secs) }} s</a>{% endif -%}
 </div>{% endif %}
 {% if t.used %}<details class="what-used"><summary class="caption">What I used</summary><p class="caption">{{ t.used }}</p></details>{% endif %}
-<div class="bubble agent rich" data-say="{{ t.text | spoken }}">{{ t.text | rich }}</div>
+<div class="bubble agent rich" data-say="{{ t.text | spoken }}"{% if fresh %} data-fresh{% endif %}>{{ t.text | rich }}</div>
 {% endcall %}
 {% else %}{% call message("owner") %}<div class="bubble owner">{{ t.text }}</div>{% endcall %}{% endif %}

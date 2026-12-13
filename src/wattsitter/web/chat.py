@@ -317,7 +317,7 @@ def sse(news: Iterator[Event], view: dict[str, Any]) -> Iterator[str]:
             turn, draft = payload
             try:
                 html = pages.get_template("_answer.html").render(
-                    {**view, "t": turn, "draft": draft}
+                    {**view, "t": turn, "draft": draft, "fresh": True}
                 )
             except Exception as err:  # never end without "done": the page would reconnect
                 html = (

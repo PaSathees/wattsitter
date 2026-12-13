@@ -406,3 +406,22 @@ def test_a_mic_that_fails_says_why_and_tries_british_english_once():
     oops = re.search(r"const oops = \(why\) => \{.*?\n  \};", CHAT_JS, re.S)
     assert oops and "tell(why)" in oops.group() and "note.hidden = false" in oops.group()
     assert "Could not use the mic. Type instead." not in CHAT_JS  # cut off at 320 px
+
+
+def test_a_retry_the_phone_refuses_asks_for_a_tap_not_says_blocked():
+    """The British English retry starts with no tap. A phone may refuse that as
+    "not-allowed", which then said the mic was blocked: it is not, it needs a tap."""
+    err = re.search(r"e\.onerror = \(err\) => \{.*?\n    \};", CHAT_JS, re.S)
+    assert err
+    assert '(before || again) && err.error === "not-allowed"' in err.group()
+    assert "again = true;" in err.group()
+
+
+def test_the_box_gets_its_own_hint_back_after_the_mic():
+    """ "Tap the mic to go on." stayed in the empty box for the whole visit."""
+    assert "const HINT = box.placeholder;" in CHAT_JS
+    tap = re.search(r'mic\.addEventListener\("click", \(\) => \{.*?\n  \}\);', CHAT_JS, re.S)
+    assert tap and "box.placeholder = HINT;" in tap.group()
+    stop = re.search(r"const stop = \(\) => \{.*?\n  \};", CHAT_JS, re.S)
+    assert stop and "box.placeholder = HINT;" not in stop.group()  # pause() sets it after
+    assert 'form.addEventListener("submit", () => { stop(); box.placeholder = HINT; });' in CHAT_JS

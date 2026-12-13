@@ -315,3 +315,28 @@ def test_a_quiet_chat_stays_open_while_its_reply_runs(client):
         webchat.RUNS.clear()
     found = store.chat(db, chat_id=chat)
     assert found and found.status == "open"
+
+
+def test_a_message_from_a_page_left_open_stays_in_its_chat(client):
+    """The fold ran on every action, so a tap on an hour-old draft found no draft, and a
+    message from that page went to a new chat. Now only opening the page folds."""
+    c, db, _ = client
+    chat = asked_at(db, timedelta(hours=2))
+    assert c.post("/ask/say", data={"text": "And the fridge?", "tok": TOK}).status_code < 400
+    found = store.chat(db, chat_id=chat)
+    assert found and found.status == "open"
+    assert store.turns(db, chat_id=chat)[-1][2] == "And the fridge?"
+
+
+def test_a_filter_still_starts_a_reply_that_is_due(client):
+    """Under a filter the chat is hidden, so its reply never started: the page that shows a
+    reply also starts it. Now a filtered page starts it unseen; a failed one waits."""
+    c, db, _ = client
+    chat = asked_at(db, timedelta(minutes=7))
+    store.add_turn(db, chat_id=chat, site_id=1, role="owner", text="And the fridge?",
+                   now=NOW - timedelta(minutes=1))  # fmt: skip
+    planner = page(c, "/timeline?who=planner")
+    assert '<div hidden hx-ext="sse" sse-connect="/ask/reply?tok=' in planner
+    assert 'class="reply"' not in planner and "And the fridge?" not in planner
+    webchat.FAILED.add(chat)
+    assert "sse-connect" not in page(c, "/timeline?who=planner")

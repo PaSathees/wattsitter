@@ -52,6 +52,7 @@ def page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, who: str =
     who = who if who in FILTERS else ""
     days = min(max(days, WEEK), MOST)
     zone = ZoneInfo(cfg.tz)
+    ask.fold_idle(db, site, now)
     chat_id, _ = ask.open_chat(db, site, now)
     if plug is not None and from_here(request):
         store.set_focus(db, chat_id=chat_id, mac=mac_of(cfg, db, site, plug) if plug else None)
@@ -69,6 +70,8 @@ def page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, who: str =
     turns = chat.log(db, site, chat_id)
     name = ask.about(cfg, db, site, chat_id)
     talk = who in ("", "assistant")  # the chat at the foot is Wattsitter's: not in a filter
+    with chat.RUNS_LOCK:  # under a filter, a reply that is due still starts, unseen
+        start = not talk and chat.due(db, chat_id)
     return pages.TemplateResponse(request, "timeline.html", {
         **ask.chat_view(db, chat_id, key), "title": "Timeline", "page": "timeline", "who": who,
         "filters": FILTERS, "days": by_day(found, looks, plugs, now.astimezone(zone).date(), zone,
@@ -77,7 +80,7 @@ def page(request: Request, cfg: Cfg, key: Secret, now: Now, data: Db, who: str =
         "earlier": days + WEEK if days < MOST else None, "unknown": unknown,
         "month": month and fmt.goal_view(month),
         "turns": turns[1:] if talk and any(t.role == "owner" for t in turns) else [],
-        "waiting": talk and turns[-1].role == "owner", "talk": talk,
+        "waiting": talk and turns[-1].role == "owner", "talk": talk, "start": start,
         "hint": "Ask about it" if name else "Ask Wattsitter",
         "clear": "/timeline?plug=" if name else ""})  # fmt: skip
 

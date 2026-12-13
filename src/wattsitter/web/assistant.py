@@ -321,22 +321,24 @@ def _add(db: Connection, site: int, d: assistant.Draft, now: datetime) -> str:
 
 
 def open_chat(db: Connection, site: int, now: datetime) -> tuple[int, list[tuple[str, str]]]:
-    """The open chat and its talk; a new chat starts with the greeting, which code writes.
-    A chat quiet for IDLE is closed first, so it shows in the Timeline at its own time, not
-    under newer posts; one with a reply running stays."""
+    """The open chat and its talk; a new chat starts with the greeting, which code writes."""
     chat_id = store.open_assistant(db, site_id=site, now=now)
-    last = store.last_turn_at(db, chat_id=chat_id)
-    if last is not None and now - last >= IDLE and _asked(db, chat_id):
-        with chat.RUNS_LOCK:
-            quiet = chat_id not in chat.RUNS
-            if quiet:
-                store.close_chat(db, chat_id=chat_id, status="closed")
-        if quiet:
-            chat_id = store.open_assistant(db, site_id=site, now=now)
     if not store.turns(db, chat_id=chat_id):
         store.add_turn(db, chat_id=chat_id, site_id=site, role="agent",
                        text=assistant.GREETING, now=now)  # fmt: skip
     return chat_id, [(role, text) for _, role, text in store.turns(db, chat_id=chat_id)]
+
+
+def fold_idle(db: Connection, site: int, now: datetime) -> None:
+    """Close the open chat if it has been quiet for IDLE, so it shows in the Timeline at its
+    own time, not under newer posts. Only when the page opens: an action from a page left
+    open keeps the chat it shows. One with a reply running stays."""
+    chat_id = store.open_assistant(db, site_id=site, now=now)
+    last = store.last_turn_at(db, chat_id=chat_id)
+    if last is not None and now - last >= IDLE and _asked(db, chat_id):
+        with chat.RUNS_LOCK:
+            if chat_id not in chat.RUNS:
+                store.close_chat(db, chat_id=chat_id, status="closed")
 
 
 def about(cfg: Config, db: Connection, site: int, chat_id: int) -> str:

@@ -330,6 +330,8 @@
   mic.hidden = false;
   let ear = null;      // the recogniser while listening
   let before = "";     // the box's text before this round of listening
+  let again = false;   // this round is the British English retry, which came with no tap
+  const HINT = box.placeholder;  // the box's own hint, back after a mic hint
   let heard = "";      // what this round heard
   let began = 0;       // when this round started
   const join = (a, b) => [a.trim(), b.trim()].filter(Boolean).join(" ");
@@ -386,9 +388,11 @@
     };
     e.onerror = (err) => {
       if (err.error === "no-speech" || err.error === "aborted") return;
-      if (before && err.error === "not-allowed") { pause(); return; }  // a restart, no tap
+      // a restart or the retry, with no tap: the phone wants one, the mic is not blocked
+      if ((before || again) && err.error === "not-allowed") { pause(); return; }
       if (err.error === "language-not-supported" && lang !== "en-GB") {
         lang = "en-GB";
+        again = true;
         try { round(); } catch (_) { oops(MIC_WHY[err.error]); }
         return;
       }
@@ -413,11 +417,14 @@
     if (ear) { stop(); return; }
     hush();  // or the mic hears the reply being read
     before = box.value;
+    again = false;
+    box.placeholder = HINT;
     mic.classList.add("listening");
     mic.setAttribute("aria-label", "Stop listening");
     note.innerHTML = LISTENING;
     note.hidden = false;
     try { round(); } catch (_) { stop(); }
   });
-  form.addEventListener("submit", stop);  // stops listening, and clears a mic failure
+  // stops listening, and clears a mic failure and a mic hint
+  form.addEventListener("submit", () => { stop(); box.placeholder = HINT; });
 })();

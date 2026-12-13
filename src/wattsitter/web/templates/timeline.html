@@ -77,6 +77,7 @@
   {% for t in turns %}{% include "_turn.html" %}{% endfor %}
   {% if draft and talk %}{% include draft_tpl %}{% endif %}
   {% if waiting %}{% include "_reply.html" %}{% endif %}
+  {% if start %}<div hidden hx-ext="sse" sse-connect="{{ base }}/reply?tok={{ tok }}" sse-close="done"></div>{% endif %}
 </div>
 {% if clear %}<a class="tl-clear caption" href="{{ clear }}">Ask about any device</a>{% endif %}
 </div>

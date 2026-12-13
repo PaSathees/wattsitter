@@ -43,11 +43,11 @@ class Script:
     def __init__(self, *turns, stop="end_turn"):
         self.turns, self.seen, self.stop = list(turns), [], stop
 
-    def __call__(self, *, tier, system, messages, tools, on_text=None):
+    def __call__(self, *, tier, system, messages, tools, on_text=None, force=None):
         if unscripted_pick(tools, self.turns):
             return NO_PICK, "tool_use", 100, 10
         self.seen.append({"tier": tier.model, "tools": [t["name"] for t in tools],
-                          "messages": list(messages)})  # fmt: skip
+                          "messages": list(messages), "force": force})  # fmt: skip
         blocks = self.turns.pop(0)
         for b in blocks:
             if b["type"] == "text" and on_text:

@@ -26,7 +26,7 @@ class Wise:
     def __init__(self):
         self.steps = 0
 
-    def __call__(self, *, tier, system, messages, tools, on_text=None):
+    def __call__(self, *, tier, system, messages, tools, on_text=None, force=None):
         self.steps += 1
         if any(t["name"] == "propose_plan" for t in tools):  # the Planner: explain each chosen
             ids = re.findall(r"^(c\d+): ", messages[0]["content"], flags=re.M)
@@ -41,6 +41,7 @@ class Wise:
                 100,
             )
         if [t["name"] for t in tools] == ["pick"]:  # the Assistant's focus: the telly is the TV
+            assert force == "pick"  # the live run asks for the pick at once, as the chat does
             said = messages[0]["content"]
             devices = ["LG TV"] if "telly" in said else []
             return [{"type": "tool_use", "id": "f1", "name": "pick",
@@ -130,7 +131,7 @@ TV_CARD = {"kind": "media", "room": "living room", "what": "LG TV", "notes": "",
 
 
 def always(blocks):
-    def send(*, tier, system, messages, tools, on_text=None):
+    def send(*, tier, system, messages, tools, on_text=None, force=None):
         return blocks, "tool_use", 1000, 100
 
     return send

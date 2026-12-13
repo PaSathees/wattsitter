@@ -184,7 +184,7 @@ def speaks(*steps):
     """A stand-in model for the chat: each step's blocks in turn; text is streamed."""
     left = list(steps)
 
-    def send(*, tier, system, messages, tools, on_text=None):
+    def send(*, tier, system, messages, tools, on_text=None, force=None):
         if unscripted_pick(tools, left):
             return NO_PICK, "tool_use", 100, 10
         blocks = left.pop(0)

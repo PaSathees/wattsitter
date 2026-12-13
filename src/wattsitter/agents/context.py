@@ -21,7 +21,7 @@ from wattsitter.agents.planner import PlanTools
 from wattsitter.agents.tools import card
 from wattsitter.llm import Llm
 
-VERSION = "focus-v1"  # change it with any change to SYSTEM or the pick tool
+VERSION = "focus-v2"  # change it with any change to SYSTEM or the pick tool
 MOST = 2  # devices in focus at most
 LINES = 6  # timeline lines for each device in focus
 BACK = timedelta(days=7)  # how far back the pack looks; recall goes further
@@ -79,7 +79,7 @@ def focus(t: PlanTools, said: str, *, before: str, about: str, llm: Llm, run_id:
         "description": "names from the list; empty for none or the whole home"}})  # fmt: skip
     r = llm.step(tier="small", agent="assistant", run_id=run_id, prompt_version=VERSION,
                  system=SYSTEM, messages=[{"role": "user", "content": asked}],
-                 tools=[pick])  # fmt: skip
+                 tools=[pick], force="pick")  # fmt: skip
     chosen = [str(d) for b in r.blocks if b.get("type") == "tool_use" and b["name"] == "pick"
               for d in b["input"].get("devices", [])]  # fmt: skip
     found = [n for n in dict.fromkeys(chosen) if n in names][:MOST]

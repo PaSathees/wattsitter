@@ -32,10 +32,11 @@ OnText = Callable[[str], None]  # gets the reply's words as they come (a chat on
 
 class StepSend(Protocol):
     """One step of an agent loop: messages and tools in; content blocks, why it stopped,
-    tokens in and tokens out back. Blocks are plain dicts, passed back unchanged."""
+    tokens in and tokens out back. Blocks are plain dicts, passed back unchanged.
+    force: the name of a tool the model must call at once, with no thinking first."""
 
     def __call__(self, *, tier: Tier, system: str, messages: list[Message], tools: list[Schema],
-                 on_text: OnText | None = None
+                 on_text: OnText | None = None, force: str | None = None
                  ) -> tuple[list[Block], str, int, int]: ...  # fmt: skip
 
 
@@ -72,11 +73,13 @@ class Llm:
     def step(
         self, *, tier: str, agent: str, run_id: str, prompt_version: str, system: str,
         messages: list[Message], tools: list[Schema], on_text: OnText | None = None,
+        force: str | None = None,
     ) -> StepReply:  # fmt: skip
         """One step of an agent loop, traced and capped like any call (ADR-009).
 
         The trace keeps the system prompt and the whole conversation so far, so a run can be
-        read back step by step. on_text: also get the reply's words as they come.
+        read back step by step. on_text: also get the reply's words as they come. force: the
+        tool the model must call at once; the small tier's model must allow it (Haiku does).
         """
         t, now = self.tiers[tier], self.clock()
         self._check_budget(run_id, now)
@@ -86,9 +89,10 @@ class Llm:
                  "prompt": json.dumps({"system": system, "messages": messages})}  # fmt: skip
         start, given = trace.perf(), messages[-1]["content"] if messages else ""
         try:
-            stream = {"on_text": on_text} if on_text else {}  # stand-ins need not take it
+            extra: dict[str, Any] = {"on_text": on_text} if on_text else {}  # stand-ins need
+            extra |= {"force": force} if force else {}  # not take these
             blocks, stop, tokens_in, tokens_out = self.send(
-                tier=t, system=system, messages=messages, tools=tools, **stream
+                tier=t, system=system, messages=messages, tools=tools, **extra
             )
         except Exception as err:
             ms = _ms(start)
@@ -137,11 +141,14 @@ def claude_step(client: anthropic.Anthropic) -> StepSend:
     step and every run, so they are cached; thinking blocks come back and are passed back."""
 
     def step(*, tier: Tier, system: str, messages: list[Message], tools: list[Schema],
-             on_text: OnText | None = None) -> tuple[list[Block], str, int, int]:  # fmt: skip
+             on_text: OnText | None = None, force: str | None = None
+             ) -> tuple[list[Block], str, int, int]:  # fmt: skip
         args: dict[str, Any] = {
             "model": tier.model, "max_tokens": MAX_STEP_TOKENS, "tools": tools,
             "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             "messages": messages, "output_config": {"effort": tier.effort}}  # fmt: skip
+        if force:  # the reply starts with this tool call: no thinking, so it comes back sooner
+            args["tool_choice"] = {"type": "tool", "name": force}
         try:
             if on_text is None:
                 msg = client.messages.create(**args)

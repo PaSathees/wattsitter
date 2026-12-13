@@ -329,7 +329,7 @@ def decide(t: PlanTools) -> Choice:
     grows, so more changes are worth asking for."""
     b = t.base
     zone = ZoneInfo(b.cfg.tz)
-    status = goal.status(b.energy, b.cfg, now=b.now)
+    status = goal.kept(b.app, b.energy, b.cfg, site_id=b.site_id, now=b.now)
     gap_wh = 0
     if status and b.cfg.factor and b.cfg.factor.value > 0 and status.gap_kg > 0:
         gap_wh = round(status.gap_kg / b.cfg.factor.value * 1000)

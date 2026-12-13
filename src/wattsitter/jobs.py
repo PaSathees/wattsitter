@@ -42,7 +42,7 @@ LOOKBACK = timedelta(hours=24)  # how far back each pass looks for unusual runs
 WATCH_EVERY = timedelta(minutes=5)  # signals should come while it happens
 TIMERS_EVERY = timedelta(days=1)
 LEARN_EVERY = timedelta(days=1)  # learning and the change check
-GOAL_EVERY = timedelta(days=1)  # the month's status against the goal
+GOAL_EVERY = timedelta(minutes=10)  # the month's status, kept fresh for the chats
 RECENT = timedelta(days=2)  # a change point compares these last days with the ones before
 MAX_TRIES = 3  # failed tries before an event is parked
 LOOKED = ("left_on", "unusual_use", "automation_drift", "override", "change_point")  # the rest
@@ -736,12 +736,13 @@ def timer_check(app: Connection, cfg: Config, *, site_id: int, now: datetime) ->
 def goal_check(
     app: Connection, energy: Connection, cfg: Config, *, site_id: int, now: datetime
 ) -> list[Event]:
-    """Daily: the month against the goal, kept for the pages. Heading over it raises goal
-    drift (FR-10) at most once a week, with a note for the inbox and the evening summary."""
-    found = goal.status(energy, cfg, now=now)
+    """Every 10 minutes: the month against the goal, kept for the pages and the agents.
+    Heading over it raises goal drift (FR-10) at most once a week, with a note for the
+    inbox and the evening summary."""
+    found = goal.status(energy, cfg, now=now)  # never the kept one: this keeps it fresh
     if found is None:
         return []
-    store.set_setting(app, site_id=site_id, key="goal_status", value=found.to_json())
+    goal.keep(app, found, site_id=site_id)
     if found.state != "off track":
         return []
     local = now.astimezone(ZoneInfo(cfg.tz)).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -755,9 +756,3 @@ def goal_check(
     store.add_audit(app, site_id=site_id, at=now, actor="code", action="note", ref="site",
                     detail={"text": text})  # fmt: skip
     return [e]
-
-
-def goal_status(app: Connection, *, site_id: int) -> goal.Status | None:
-    """The last status the daily goal job kept, or None before the first one."""
-    raw = store.setting(app, site_id=site_id, key="goal_status")
-    return goal.Status.from_json(raw) if raw else None

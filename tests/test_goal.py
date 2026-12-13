@@ -120,7 +120,7 @@ def notes(app):
 
 def test_the_status_is_kept_and_on_track_raises_nothing(app, energy):
     assert jobs.goal_check(app, energy, CFG, site_id=1, now=MID) == []
-    kept = jobs.goal_status(app, site_id=1)
+    kept = goal.stored(app, site_id=1)
     assert kept is not None and kept.state == "on track" and notes(app) == []
 
 
@@ -161,12 +161,12 @@ def test_a_new_month_starts_its_own_week(app, energy, over):
 
 
 def test_no_status_before_the_first_check(app):
-    assert jobs.goal_status(app, site_id=1) is None
+    assert goal.stored(app, site_id=1) is None
 
 
 def test_without_a_goal_the_check_keeps_nothing(app, energy):
     assert jobs.goal_check(app, energy, replace(CFG, factor=None), site_id=1, now=MID) == []
-    assert jobs.goal_status(app, site_id=1) is None
+    assert goal.stored(app, site_id=1) is None
 
 
 def test_the_jobs_check_the_goal_daily_when_one_is_set(app, energy, quiet_jobs):
@@ -212,3 +212,50 @@ def test_wattsitter_goal_without_carbon_shows_kwh_only(home, capsys):
     assert cli.main(["--config", str(home), "goal"]) == 0
     out = capsys.readouterr().out
     assert "kWh so far" in out and "kgCO2e" not in out.splitlines()[0]
+
+
+# a status kept for every reader (faster replies: working one out takes 1 s on the hub)
+
+
+@pytest.fixture
+def counted(monkeypatch):
+    """Counts how often a status is worked out from the readings."""
+    made = []
+    real = goal.status
+    monkeypatch.setattr(goal, "status", lambda energy, cfg, now: made.append(now) or real(
+        energy, cfg, now=now))  # fmt: skip
+    return made
+
+
+def test_a_status_under_15_minutes_old_is_used_again(app, energy, counted):
+    first = goal.kept(app, energy, CFG, site_id=1, now=MID)
+    assert first == goal.stored(app, site_id=1) and first and first.at == MID.isoformat()
+    again = goal.kept(app, energy, CFG, site_id=1, now=MID + timedelta(minutes=14))
+    assert again == first and counted == [MID]
+
+
+@pytest.mark.parametrize(("later", "cfg"), [
+    (timedelta(minutes=15), CFG),  # too old
+    (-timedelta(minutes=1), CFG),  # made after this moment (a replay of the past)
+    (timedelta(minutes=1), replace(CFG, goal=Goal(9.0))),  # the goal changed
+    (timedelta(days=16), CFG),  # a new month
+])  # fmt: skip
+def test_an_old_or_out_of_date_status_is_worked_out_again(app, energy, counted, later, cfg):
+    goal.kept(app, energy, CFG, site_id=1, now=MID)
+    fresh = goal.kept(app, energy, cfg, site_id=1, now=MID + later)
+    assert counted == [MID, MID + later] and goal.stored(app, site_id=1) == fresh
+
+
+def test_without_a_goal_nothing_is_worked_out_or_kept(app, energy, counted):
+    assert goal.kept(app, energy, replace(CFG, factor=None), site_id=1, now=MID) is None
+    assert counted == [] and goal.stored(app, site_id=1) is None
+
+
+def test_the_jobs_keep_the_status_fresh_for_the_chats(app, energy, quiet_jobs):
+    """The goal job runs every 10 minutes, so a chat finds a status under 15 minutes old
+    and never waits for one. Goal drift still comes at most once a week."""
+    assert jobs.GOAL_EVERY == timedelta(minutes=10) < goal.FRESH
+    jobs.run_due(app, energy, CFG, site_id=1, now=MID)
+    jobs.run_due(app, energy, CFG, site_id=1, now=MID + jobs.GOAL_EVERY)
+    last = goal.stored(app, site_id=1)
+    assert last and last.at == (MID + jobs.GOAL_EVERY).isoformat()

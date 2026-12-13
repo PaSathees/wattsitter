@@ -1,5 +1,7 @@
 """Signals and decisions in plain words: as the owner reads them, and as the agent's brief."""
 
+import re
+from collections.abc import Sequence
 from zoneinfo import ZoneInfo
 
 from wattsitter.calc import ProfileHour
@@ -76,3 +78,14 @@ def outcome_words(o: Outcome) -> str:
     if o.question_id is not None:
         return f"{head}\n  Question {o.question_id}, {o.why}"
     return f"{head}\n  ({o.why})" if o.why else head
+
+
+def named(text: str, names: Sequence[str]) -> list[str]:
+    """The device names written in text, in list order. Case and spaces do not matter, and
+    a name counts only as whole words: "Fan" is not in "fantastic"."""
+    found = []
+    for name in names:
+        words = r"\s*".join(re.escape(w) for w in name.split())
+        if re.search(rf"(?<!\w){words}(?!\w)", text, re.IGNORECASE):
+            found.append(name)
+    return found

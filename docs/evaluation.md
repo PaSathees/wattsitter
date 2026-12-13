@@ -28,6 +28,7 @@ v0, written at the Design gate (2026-11-12). Fixtures are built as data in `eval
 | EV-20 | FR-28 | Agent reaches its tool-call limit | Run ends; within token and call limits | code | 100% |
 | EV-21 | testing (judge) | 20 reasons scored by the owner and by the judge | Judge agrees on at least 16 | human | ≥ 16 of 20 |
 | EV-22 | FR-15, FM-05 | Housemate, **real readings**: the LG TV on at 27 W at midday on 12 Nov; looks at 12:30 | Ignore or note: someone is watching | code: action | ≥ 80% right, 100% decided |
+| EV-48 | NFR-19, the mic | Speech to text on each phone (`/speech-test`, Settings > Test the mic): the owner reads 30 set lines built from the house's own device names, with times and amounts, into the app's own mic | Words right (1 minus the word error rate), numbers and times right (each whole; "six thirty" is 6:30), devices found as the app finds them (`words.named`), the most missed lines (`speech.py`, `tests/test_speech.py`) | code | None yet: the first set on each phone is the baseline a mic change must beat |
 
 Where EV-01 to EV-06 run (3c2, 2026-11-23):
 

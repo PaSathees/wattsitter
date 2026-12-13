@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_message.html" import message %}
+{% from "_speech.html" import ask, heard, result %}
+{#- The mic test (EV-48): the app's own message bar and mic, a line to read, each line
+    scored as it comes in, then the scores of the set. -#}
+{% block body_class %}chat-page{% endblock %}
+{% block header %}
+<header class="topbar">
+  <a class="icon" href="/settings" aria-label="Back" data-back>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <div class="who"><b>Test the mic</b><span class="muted">Read each line aloud</span></div>
+</header>
+{% endblock %}
+{% block main %}
+<div class="chat" id="chat">
+  {% call message("assistant") %}<div class="bubble agent">Tap the mic, read the line as you would say it, then tap stop and Send. Change nothing in the box: the test is what the phone heard.</div>{% endcall %}
+  {% for r in rows %}{{ ask(loop.index, total, r.line) }}{{ heard(r, marks(r, names)) }}{% endfor %}
+  {% if next %}{{ ask(n, total, next) }}{% else %}{{ result(result_, total, base, tok) }}{% endif %}
+</div>
+{% endblock %}
+{% block foot %}
+{% include "_msgbar.html" %}
+<script src="/static/chat.js?v={{ v }}" defer></script>
+{% endblock %}

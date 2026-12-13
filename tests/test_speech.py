@@ -2,7 +2,7 @@
 what the phone heard. Words as said and digits as written must score the same."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from wattsitter import speech
 
@@ -102,3 +102,13 @@ def test_the_device_is_found_as_the_app_finds_it():
     assert speech.found(line, "is the desk 2 on", ["Desk 2"]) is True
     assert speech.found(line, "is the desk two on", ["Desk 2"]) is False
     assert speech.found(speech.Line("Hi", "", ()), "hi", ["Desk 2"]) is None
+
+
+def test_the_same_words_just_saved_are_seen(tmp_path):
+    line = speech.lines(NAMES)[0]
+    assert not speech.just_saved(tmp_path, "iphone", "hi", NOW)  # nothing saved yet
+    speech.save(tmp_path, "iphone", line, "hi", NOW)
+    soon = NOW + speech.SAME_SEND - timedelta(seconds=1)
+    assert speech.just_saved(tmp_path, "iphone", "hi", soon)
+    assert not speech.just_saved(tmp_path, "iphone", "hello", soon)
+    assert not speech.just_saved(tmp_path, "iphone", "hi", NOW + speech.SAME_SEND)

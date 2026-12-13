@@ -73,12 +73,14 @@
   // answer comes in time, say so with a way to load the chat again. Once an answer with a
   // run has come, the header's link to this chat's log shows.
   const send = form.querySelector("button.primary");
+  const told = document.getElementById("told");
   const log = document.getElementById("chat-log");
   const LATE_MS = 120000;
   let late = null;
   const watch = () => {
     const waiting = chat.querySelector('.reply[aria-busy="true"]');
-    send.disabled = Boolean(waiting);
+    // Not disabled: a disabled button drops the focus, and VoiceOver jumps to the top.
+    send.setAttribute("aria-disabled", String(Boolean(waiting)));
     if (log && log.hidden && chat.querySelector(".chip.run")) log.hidden = false;
     if (waiting && !late) late = setTimeout(() => stuck(waiting), LATE_MS);
     if (!waiting && late) { clearTimeout(late); late = null; }
@@ -90,11 +92,24 @@
     reply.querySelector(".bubble").innerHTML =
       'No answer came. <button type="button" class="btn btn-secondary again">Load the chat again</button>';
     reply.querySelector(".again").addEventListener("click", () => location.reload());
+    if (told) told.textContent = "No answer came.";
     watch();
   };
   new MutationObserver(watch).observe(chat, { childList: true, subtree: true, attributes: true,
                                               attributeFilter: ["aria-busy"] });
   watch();
+  form.addEventListener("htmx:beforeRequest", (e) => {  // a tap or Enter while waiting
+    if (e.target === form && send.getAttribute("aria-disabled") === "true") e.preventDefault();
+  });
+
+  // A screen reader hears each reply once, when it is done. The chat is not a live region:
+  // an iPhone read the words as they streamed in, then again (it ignores aria-busy).
+  if (told) document.body.addEventListener("htmx:load", (e) => {
+    const el = e.detail.elt;
+    if (!form.isConnected || el === document.body || !el.querySelector) return;
+    const reply = el.matches("[data-say]") ? el : el.querySelector("[data-say]");
+    if (reply) told.textContent = reply.dataset.say || reply.innerText;
+  }, { signal: leave.signal });
 
   // The message box grows with the text, up to a few lines, and shrinks after sending.
   const fit = () => {

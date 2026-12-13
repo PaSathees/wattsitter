@@ -255,8 +255,8 @@ def test_a_redrawn_page_stops_the_chat_before_it():
     assert "if (window.wattsitterLeave) window.wattsitterLeave();" in CHAT_JS
     assert "window.wattsitterLeave = retire;" in CHAT_JS
     page_wide = len(re.findall(r"document(?:\.body)?\.addEventListener\(", CHAT_JS))
-    assert page_wide == CHAT_JS.count("signal: leave.signal") == 3  # each ended by retire()
-    assert "if (!form.isConnected) { retire(); return; }" in _block("htmx:load")
+    assert page_wide == CHAT_JS.count("signal: leave.signal") == 4  # each ended by retire()
+    assert "if (!form.isConnected) { retire(); return; }" in _block("// a finished reply arrived")
 
 
 def test_the_first_tap_never_cuts_a_reply_short():
@@ -296,3 +296,28 @@ def test_one_hush_stops_both_voices():
     hush = re.search(r"const hush = \(\) => \{[^}]*\}", CHAT_JS)
     assert hush and "player.pause()" in hush.group() and "voice.cancel()" in hush.group()
     assert "voice.cancel()" not in CHAT_JS.replace(hush.group(), "")  # only through hush
+
+
+def test_a_screen_reader_hears_a_reply_once_when_it_is_done():
+    """VoiceOver on an iPhone read a reply as it streamed in, then again when done: the chat
+    was a live region, and it ignores aria-busy. Now the chat is not live, and the finished
+    reply's spoken words go to one status line in the message bar, read aloud or not."""
+    for name in ("timeline.html", "chat.html"):
+        page = (WEB / "templates" / name).read_text()
+        assert '<div class="chat" id="chat">' in page, name
+    bar = (WEB / "templates" / "_msgbar.html").read_text()
+    assert '<p class="sr" id="told" role="status"></p>' in bar
+    tell = _block('if (told) document.body.addEventListener("htmx:load"')
+    assert "told.textContent = reply.dataset.say || reply.innerText" in tell
+    assert CHAT_JS.index("const told = ") < CHAT_JS.index("if ((voice || player) && speak)")
+    assert 'told.textContent = "No answer came."' in CHAT_JS
+
+
+def test_send_keeps_the_focus_while_an_answer_is_on_its_way():
+    """A disabled button drops the focus, so after Send VoiceOver jumped to the page's top.
+    Send is marked aria-disabled instead, and a tap or Enter while waiting sends nothing."""
+    assert "send.disabled" not in CHAT_JS
+    assert 'send.setAttribute("aria-disabled", String(Boolean(waiting)))' in CHAT_JS
+    wait = _block('form.addEventListener("htmx:beforeRequest"')
+    assert 'send.getAttribute("aria-disabled") === "true"' in wait and "e.preventDefault()" in wait
+    assert re.search(r'\.msgbar \.round\[aria-disabled="true"\] \{[^}]*opacity', CSS)

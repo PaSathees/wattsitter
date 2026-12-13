@@ -23,7 +23,7 @@
 </header>
 {% endblock %}
 {% block main %}
-<div class="chat" id="chat" role="log" aria-live="polite">
+<div class="chat" id="chat">
   {% for t in turns %}{% include "_turn.html" %}
   {% if loop.first and saved is defined and saved %}<section class="card saved"><b>Saved card</b>{% with card = saved %}{% include "_card.html" %}{% endwith %}
   <p class="muted">{% if timers %}Timers on the plug:<br>{{ timers | join("<br>"|safe) }}{% else %}No timers on the plug.{% endif %}</p></section>{% endif %}

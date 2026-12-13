@@ -307,10 +307,37 @@ def test_a_screen_reader_hears_a_reply_once_when_it_is_done():
         assert '<div class="chat" id="chat">' in page, name
     bar = (WEB / "templates" / "_msgbar.html").read_text()
     assert '<p class="sr" id="told" role="status"></p>' in bar
-    tell = _block('if (told) document.body.addEventListener("htmx:load"')
-    assert "told.textContent = reply.dataset.say || reply.innerText" in tell
+    heard = _block('if (told) document.body.addEventListener("htmx:load"')
+    assert "tell(reply.dataset.say || reply.innerText)" in heard
     assert CHAT_JS.index("const told = ") < CHAT_JS.index("if ((voice || player) && speak)")
-    assert 'told.textContent = "No answer came."' in CHAT_JS
+    assert 'tell("No answer came.")' in CHAT_JS
+
+
+def test_a_tap_on_a_draft_and_the_draft_itself_are_heard_too():
+    """A draft, and what Do it or Drop did, are cards with no spoken words (data-say). Once
+    the chat stopped being live, VoiceOver said nothing after Do it."""
+    heard = _block('if (told) document.body.addEventListener("htmx:load"')
+    assert 'else if (el.matches("#chat section.card")) tell(el.innerText)' in heard
+
+
+def test_the_status_line_empties_so_a_swipe_and_a_repeat_work():
+    """The hidden line stayed in the reading order with the last reply, so a swipe to the
+    message bar read it again; and the same words twice were no change, so not read.
+    tell() empties it first, says it a moment later, then empties it again. Words that
+    come together (a reply and its draft) are said together."""
+    tell = re.search(r"const tell = \(text\) => \{.*?\n  \};", CHAT_JS, re.S)
+    assert tell, "tell() is missing"
+    body = tell.group()
+    assert body.index('told.textContent = "";') < body.index("told.textContent = soon;")
+    assert "clearTimeout(toldAt)" in body and "soon = soon ? `${soon}\\n${text}` : text" in body
+    assert re.search(r"setTimeout\(\(\) => \{ told\.textContent = \"\"; \}, TOLD_MS\)", body)
+    assert re.search(r"const TOLD_MS = \d+;", CHAT_JS)
+    assert CHAT_JS.count("told.textContent = ") == 3  # only in tell()
+
+
+def test_a_screen_reader_hears_when_an_answer_starts():
+    """After Send there was silence until the reply (up to 12 s on the hub)."""
+    assert re.search(r"if \(waiting && !late\) \{[^}]*tell\(\"Thinking it over\.\"\)", CHAT_JS)
 
 
 def test_send_keeps_the_focus_while_an_answer_is_on_its_way():

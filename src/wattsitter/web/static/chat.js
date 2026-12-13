@@ -77,12 +77,32 @@
   const log = document.getElementById("chat-log");
   const LATE_MS = 120000;
   let late = null;
+  // The status line, for a screen reader. Emptied first, so the same words twice still
+  // count as new; said a moment later, with any words that came meanwhile (a reply and
+  // its draft); emptied again soon, so a swipe past it does not read it again.
+  const TOLD_MS = 5000;
+  let toldAt = null;
+  let soon = "";
+  const tell = (text) => {
+    if (!told) return;
+    clearTimeout(toldAt);
+    soon = soon ? `${soon}\n${text}` : text;
+    told.textContent = "";
+    toldAt = setTimeout(() => {
+      told.textContent = soon;
+      soon = "";
+      toldAt = setTimeout(() => { told.textContent = ""; }, TOLD_MS);
+    }, 100);
+  };
   const watch = () => {
     const waiting = chat.querySelector('.reply[aria-busy="true"]');
     // Not disabled: a disabled button drops the focus, and VoiceOver jumps to the top.
     send.setAttribute("aria-disabled", String(Boolean(waiting)));
     if (log && log.hidden && chat.querySelector(".chip.run")) log.hidden = false;
-    if (waiting && !late) late = setTimeout(() => stuck(waiting), LATE_MS);
+    if (waiting && !late) {  // an answer starts
+      late = setTimeout(() => stuck(waiting), LATE_MS);
+      tell("Thinking it over.");
+    }
     if (!waiting && late) { clearTimeout(late); late = null; }
   };
   const stuck = (reply) => {
@@ -92,7 +112,7 @@
     reply.querySelector(".bubble").innerHTML =
       'No answer came. <button type="button" class="btn btn-secondary again">Load the chat again</button>';
     reply.querySelector(".again").addEventListener("click", () => location.reload());
-    if (told) told.textContent = "No answer came.";
+    tell("No answer came.");
     watch();
   };
   new MutationObserver(watch).observe(chat, { childList: true, subtree: true, attributes: true,
@@ -108,7 +128,8 @@
     const el = e.detail.elt;
     if (!form.isConnected || el === document.body || !el.querySelector) return;
     const reply = el.matches("[data-say]") ? el : el.querySelector("[data-say]");
-    if (reply) told.textContent = reply.dataset.say || reply.innerText;
+    if (reply) tell(reply.dataset.say || reply.innerText);
+    else if (el.matches("#chat section.card")) tell(el.innerText);  // a draft, or a tap's result
   }, { signal: leave.signal });
 
   // The message box grows with the text, up to a few lines, and shrinks after sending.

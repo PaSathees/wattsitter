@@ -413,3 +413,14 @@ def test_the_web_app_finds_the_ears_and_they_can_be_turned_off():
 def test_the_app_and_the_ears_agree_on_the_longest_clip():
     in_ears = re.search(r"^CLIP_MAX = ([\d_]+)", (ROOT / "ears" / "server.py").read_text(), re.M)
     assert in_ears and int(in_ears.group(1)) == hear.CLIP_MAX
+
+
+def test_no_weekly_update_brings_the_av_that_breaks_the_ears():
+    """av 17 and up break faster-whisper 1.2.1. Dependabot changed the limit itself, to
+    "av<20", and the ears failed CI. Both places say it, or the update comes back."""
+    asked = (ROOT / "ears" / "requirements.in").read_text()
+    weekly = (ROOT / ".github" / "dependabot.yml").read_text()
+    pinned = re.search(r"^av==(\d+)\.", EARS_LOCK, re.M)
+    assert pinned and int(pinned.group(1)) < 17
+    assert re.search(r"^av<17\b", asked, re.M)
+    assert re.search(r'dependency-name: av\n\s+versions: \[">=17"\]', weekly)

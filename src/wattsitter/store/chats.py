@@ -60,6 +60,14 @@ def ai_down(db: sqlite3.Connection, *, site_id: int) -> tuple[int, datetime, dat
     return rows[0][0], datetime.fromisoformat(rows[0][1]), datetime.fromisoformat(rows[1][1])
 
 
+def ai_back(db: sqlite3.Connection, *, site_id: int, call_id: int) -> datetime | None:
+    """When a model call first worked after this failed one; None if none has."""
+    sql = """SELECT MIN(w.ts_utc) FROM llm_calls w JOIN llm_calls f ON f.id = ?
+             WHERE w.site_id = ? AND w.output IS NOT NULL AND w.ts_utc > f.ts_utc"""
+    (at,) = db.execute(sql, (call_id, site_id)).fetchone()
+    return datetime.fromisoformat(at) if at else None
+
+
 CallRow = tuple[int, str, str, str, int | None, int | None, float | None, int, str, bool]
 
 

@@ -48,7 +48,7 @@ Status words:
 | FR-34 | built | test_signals.py::test_a_timer_that_switches_on_for_nothing_is_drift, test_signals.py::test_use_soon_after_the_timer_is_no_drift | |
 | FR-35 | built | test_signals.py::test_no_reading_for_5_minutes_means_the_logger_stopped | |
 | FR-36 | built | test_owner.py::test_quiet_hours_are_23_30_to_07_00, test_owner.py::test_when_a_question_reaches_the_owner | |
-| FR-37 | built | test_look_pass.py::test_an_unreachable_model_leaves_every_signal_waiting, test_look_pass.py::test_after_3_failed_tries_a_signal_is_parked_and_left_alone | |
+| FR-37 | built | test_look_pass.py::test_an_unreachable_model_leaves_every_signal_waiting, test_notice_jobs.py::test_when_the_ai_is_back_one_notice_says_how_many_alerts_waited, test_look_pass.py::test_after_3_failed_tries_a_signal_is_parked_and_left_alone | |
 
 ## Non-functional
 

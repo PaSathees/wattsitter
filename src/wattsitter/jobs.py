@@ -253,6 +253,13 @@ def watch_pass(
     ]  # fmt: skip
 
 
+def _waiting(app: Connection, site_id: int) -> list[tuple[int, Event]]:
+    """The signals the housemate has not looked at yet, as (id, event), oldest first."""
+    return sorted((pair for kind in LOOKED
+                   for pair in store.new_events(app, site_id=site_id, kind=kind)),
+                  key=lambda pair: pair[0])  # fmt: skip
+
+
 def look_pass(
     app: Connection, energy: Connection, cfg: Config, llm: Llm, *, site_id: int, now: datetime
 ) -> list[Outcome]:
@@ -264,11 +271,8 @@ def look_pass(
     parked (FR-37).
     """
     plugs = {mac: name for name, mac in store.plug_macs(app, site_id=site_id).items()}
-    waiting = sorted((pair for kind in LOOKED for pair in store.new_events(app, site_id=site_id,
-                                                                          kind=kind)),
-                     key=lambda pair: pair[0])  # fmt: skip
     found: list[Outcome] = []
-    for eid, e in waiting:
+    for eid, e in _waiting(app, site_id):
         try:
             out = _look(app, energy, cfg, llm, eid, e, plugs[e.plug_mac or ""], site_id, now)
         except (OverBudget, Unreachable):
@@ -481,19 +485,51 @@ def deliver(
     return m
 
 
+AI_OUT = "ai_out"  # a setting: the AI outage told to the owner, "call id:alerts waiting", or ""
+
+
+def _ai_back(app: Connection, *, site_id: int, now: datetime, zone: ZoneInfo) -> None:
+    """The outage told before is over: one notice that says so, and how many alerts waited.
+    Over for more than a day (the hub was off), or its calls pruned: no notice."""
+    cid, _, n = (store.setting(app, site_id=site_id, key=AI_OUT) or "").partition(":")
+    if not cid:
+        return
+    since = store.llm_call_at(app, site_id=site_id, call_id=int(cid))
+    back = store.ai_back(app, site_id=site_id, call_id=int(cid))
+    if since and back and back >= now - NOTES_SINCE:
+        start, end = since.astimezone(zone), back.astimezone(zone)
+        clock = "%H:%M" if start.date() == end.date() else "%a %H:%M"
+        waited = {"0": "No alerts waited.", "1": "1 alert waited, none lost."}
+        store.add_notice(app, site_id=site_id, at=back, kind="alert", agent="hub",
+                         ref=f"outage:ai-{cid}:back", title="AI back",
+                         text=f"Out from {start:{clock}} to {end:{clock}}."
+                         f" {waited.get(n, f'{n} alerts waited, none lost.')}",
+                         link=f"/activity/outages/ai-{cid}")  # fmt: skip
+    store.set_setting(app, site_id=site_id, key=AI_OUT, value="")
+
+
 def outage_pass(app: Connection, sender: Sender | None, *, site_id: int, now: datetime,
                 tz: str) -> list[Message]:  # fmt: skip
     """An outage as a notice, once: the AI out of reach (2 failed calls in a row), lost
-    contact or the logger stopped. Each new one goes to the phone, unless it was noticed
-    more than OUTAGE_PUSH after it was known (an AI outage: at its second failed call)."""
+    contact or the logger stopped; and once more when the AI is back. Each new one goes to
+    the phone, unless it was noticed more than OUTAGE_PUSH after it was known (an AI outage:
+    at its second failed call; its end: at the first call that worked)."""
     zone = ZoneInfo(tz)
     down = store.ai_down(app, site_id=site_id)
-    if down and down[2] >= now - NOTES_SINCE:  # an old one, pruned, is not noticed again
+    if down:
         cid, since, known = down
-        store.add_notice(app, site_id=site_id, at=known, kind="alert", agent="hub",
-                         ref=f"outage:ai-{cid}", title="AI out of reach",
-                         text=f"Since {since.astimezone(zone):%H:%M}. Alerts wait, none are lost."
-                         " Timers still run.", link=f"/activity/outages/ai-{cid}")  # fmt: skip
+        ref = f"outage:ai-{cid}"
+        if known >= now - NOTES_SINCE:  # an old one, pruned, is not noticed again
+            store.add_notice(app, site_id=site_id, at=known, kind="alert", agent="hub",
+                             ref=ref, title="AI out of reach",
+                             text=f"Since {since.astimezone(zone):%H:%M}. Alerts wait, none are"
+                             " lost. Timers still run.",
+                             link=f"/activity/outages/ai-{cid}")  # fmt: skip
+        if store.notice_ids(app, site_id=site_id, refs=[ref]):  # told: count until it is over
+            store.set_setting(app, site_id=site_id, key=AI_OUT,
+                              value=f"{cid}:{len(_waiting(app, site_id))}")  # fmt: skip
+    else:
+        _ai_back(app, site_id=site_id, now=now, zone=zone)
     for eid, e in store.events_since(app, site_id=site_id, kinds=tuple(OUTAGES),
                                      since=now - NOTES_SINCE):  # fmt: skip
         store.add_notice(app, site_id=site_id, at=e.start, kind="alert", agent="hub",

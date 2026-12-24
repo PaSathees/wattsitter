@@ -43,7 +43,8 @@ Option 3, with [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 1.2.1
 ## Consequences
 
 - The mic works the same on every phone, and no recording leaves the home.
-- The owner still checks the words before Send: 2 of 17 numbers came out wrong ("8:05 tonight" as "8.5 to 9").
+- On the phones, 30 lines each, read once (EV-48): iPhone, 17 of 17 numbers and 28 of 28 devices; an older Android phone (Galaxy S9+), 17 of 17 and 24 of 28.
+- The owner still checks the words before Send: "Torch" came out once as "to which", and "6:30 tonight" as "6:30 to 9".
 - One more service: an image of about 600 MB, and about 0.5 GB of memory.
 - A line takes about 1.1 s on the hub (Intel i5-8250U), in its container. 8 threads were slower than 4.
 - The words come after you stop, not while you talk, so the page says "Writing down what you said."

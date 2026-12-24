@@ -37,6 +37,7 @@ from wattsitter.web.deps import (
     Secret,
     Shell,
     Tok,
+    ears_tok,
     known,
     mac_of,
     pages,
@@ -269,6 +270,7 @@ def _view(cfg: Config, db: Connection, plug: str, mac: str, chat: int, key: str
     return {"plug": plug, "name": config.device(cfg, plug).name, "draft": draft,
             "tok": notify.token(key, "setup", plug), "base": f"/setup/{plug}",
             "voice": voice_tok(key),
+            "ears": ears_tok(key),
             "draft_tpl": "_draft.html", "turn_animal": "assistant", "log_chat": chat}  # fmt: skip
 
 

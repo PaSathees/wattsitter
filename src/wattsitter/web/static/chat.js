@@ -1,7 +1,8 @@
 // Every chat in the browser: keep the newest message in view, grow the message box, send
-// with Enter on a desktop, talk instead of typing, and hear the replies. The mic uses the
-// browser's own speech features (on https pages only); replies are read in the hub's
-// voice when it has one (ADR-015), else in the phone's own.
+// with Enter on a desktop, talk instead of typing, and hear the replies. The hub turns
+// speech into text when it can (ADR-016, record.js), else the browser does; the mic works
+// on https pages only. Replies are read in the hub's voice when it has one (ADR-015), else
+// in the phone's own.
 (() => {
   const main = document.querySelector("main");
   const chat = document.getElementById("chat");
@@ -32,10 +33,13 @@
   // VoiceOver called it "Invalid data". An empty box gets the focus instead.
   const send = form.querySelector("button.primary");
   const blocked = () => send.getAttribute("aria-disabled") === "true" || !box.value.trim();
+  let clip = null;  // the hub's mic (record.js), made below. While it works, Send waits:
+  const talking = () => Boolean(clip) && clip.busy();  // the words are not in the box yet
   form.addEventListener("submit", (e) => {  // first: a send that cannot go
-    if (!blocked()) return;
+    if (!blocked() && !talking()) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (talking()) { clip.stop(); return; }
     if (!box.value.trim()) box.focus();
   }, { capture: true });
   form.addEventListener("submit", () => { follow = true; });
@@ -311,7 +315,7 @@
     document.body.addEventListener("htmx:load", (e) => {  // a finished reply arrived
       if (!form.isConnected) { retire(); return; }  // this page is gone, with no chat now
       const el = e.detail.elt;
-      if (!on || el === document.body || !el.querySelector) return;
+      if (!on || talking() || el === document.body || !el.querySelector) return;
       // Only a reply just streamed in is marked (data-fresh): a redraw shows replies
       // unmarked, so it reads nothing again, and the same words twice are read twice.
       const said = el.matches("[data-fresh]") ? el : el.querySelector("[data-fresh]");
@@ -320,13 +324,16 @@
   }
 
   // Talk. Tap the mic, speak (pauses are fine), tap stop. The words land in the box
-  // to check, then Send. Browsers end listening after a silence, so it starts again
-  // until the owner taps stop. An iPhone will not start again without a tap: then the
-  // words stay and the note says to tap the mic to go on.
+  // to check, then Send. With ears on the hub, record.js records and the hub writes.
+  // Without, the browser does both. Browsers end listening after a silence, so it starts
+  // again until the owner taps stop. An iPhone will not start again without a tap: then
+  // the words stay and the note says to tap the mic to go on.
   const Listen = window.SpeechRecognition || window.webkitSpeechRecognition;
   const mic = document.getElementById("mic");
   const note = document.getElementById("heard");
-  if (!Listen || !window.isSecureContext || !mic) return;
+  const ears = form.dataset.ears || "";  // the token for /hear; "" when the hub has none
+  const records = ears && window.MediaRecorder && navigator.mediaDevices;
+  if (!(records || Listen) || !window.isSecureContext || !mic) return;
   mic.hidden = false;
   let ear = null;      // the recogniser while listening
   let before = "";     // the box's text before this round of listening
@@ -358,12 +365,27 @@
     "network": "Speech to text needs the internet. Type instead.",
     "language-not-supported": "This phone cannot turn English speech into text. Type instead.",
   };
+  Object.assign(MIC_WHY, {  // the same for a recording, and what the hub said to it
+    NotAllowedError: MIC_WHY["not-allowed"],
+    NotFoundError: MIC_WHY["audio-capture"],
+    NotReadableError: MIC_WHY["audio-capture"],
+    NoWords: "No words heard. Tap the mic and try again.",
+    NoAnswer: "The hub did not answer. Tap the mic and try again, or type.",
+    OldPage: "This page is too old to use the mic. Load the page again.",
+  });
   const LISTENING = note.innerHTML;
+  const listening = () => {
+    mic.classList.add("listening");
+    mic.setAttribute("aria-label", "Stop listening");
+    note.innerHTML = LISTENING;
+    note.hidden = false;
+  };
   const stop = () => {
     const e = ear;
     ear = null;
     mic.classList.remove("listening");
     mic.setAttribute("aria-label", "Talk");
+    note.classList.remove("writing");
     note.hidden = true;
     if (e) e.stop();
     fit();
@@ -412,17 +434,38 @@
     stop();
     box.placeholder = "Tap the mic to go on.";
   };
+  if (records) clip = window.wattsitterRecord(ears, (what, more) => {
+    if (what === "listening") { listening(); return; }
+    if (what === "failed") {
+      oops(MIC_WHY[more] || `Could not use the mic (${more}). Type instead.`);
+      return;
+    }
+    stop();
+    if (what === "writing") {
+      note.textContent = "Writing down what you said.";
+      note.classList.add("writing");
+      note.hidden = false;
+      return;
+    }
+    box.value = join(box.value, more).slice(0, box.maxLength);
+    fit();
+    tell(`In the box: ${more}`);
+  });
+  if (clip) {  // the mic goes off when the page does. A lock or another app only stops it
+    leave.signal.addEventListener("abort", clip.drop);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) clip.stop(); },
+                              { signal: leave.signal });
+  }
   mic.addEventListener("click", () => {
     wake();
+    if (talking()) { clip.stop(); return; }
     if (ear) { stop(); return; }
     hush();  // or the mic hears the reply being read
+    box.placeholder = HINT;
+    if (clip) { stop(); clip.start(); return; }  // "Listening" shows once it records
     before = box.value;
     again = false;
-    box.placeholder = HINT;
-    mic.classList.add("listening");
-    mic.setAttribute("aria-label", "Stop listening");
-    note.innerHTML = LISTENING;
-    note.hidden = false;
+    listening();
     try { round(); } catch (_) { stop(); }
   });
   // stops listening, and clears a mic failure and a mic hint

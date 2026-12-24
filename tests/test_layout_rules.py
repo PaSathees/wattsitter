@@ -255,7 +255,7 @@ def test_a_redrawn_page_stops_the_chat_before_it():
     assert "if (window.wattsitterLeave) window.wattsitterLeave();" in CHAT_JS
     assert "window.wattsitterLeave = retire;" in CHAT_JS
     page_wide = len(re.findall(r"document(?:\.body)?\.addEventListener\(", CHAT_JS))
-    assert page_wide == CHAT_JS.count("signal: leave.signal") == 4  # each ended by retire()
+    assert page_wide == CHAT_JS.count("signal: leave.signal") == 5  # each ended by retire()
     assert "if (!form.isConnected) { retire(); return; }" in _block("// a finished reply arrived")
 
 
@@ -372,7 +372,9 @@ def test_a_send_that_cannot_go_stops_before_every_other_submit_step():
     first = 'form.addEventListener("submit", (e) => {  // first: a send that cannot go'
     assert CHAT_JS.index(first) < CHAT_JS.index('form.addEventListener("submit", () => { follow')
     stop = _block(first)
-    assert "if (!blocked()) return;" in stop and "e.stopImmediatePropagation();" in stop
+    assert (
+        "if (!blocked() && !talking()) return;" in stop and "e.stopImmediatePropagation();" in stop
+    )
     assert "box.focus()" in stop and "{ capture: true }" in CHAT_JS[CHAT_JS.index(first) :][:600]
     wait = _block('form.addEventListener("htmx:beforeRequest"')
     assert "blocked()" in wait  # and htmx checks it too

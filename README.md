@@ -72,3 +72,5 @@ Commits from 2026-11-21 on say so with an `Assisted-by:` line, in the Linux kern
 Apache-2.0. See [LICENSE](LICENSE).
 
 The `voice` service runs [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0) as its own program in its own image; the app only talks to it over HTTP. Its voice, Cori, is trained on public-domain LibriVox readings ([ADR-015](docs/adr/015-hub-voice.md)).
+
+The `ears` service runs OpenAI's Whisper base.en model (MIT) with [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT), also in its own image ([ADR-016](docs/adr/016-hub-ears.md)).

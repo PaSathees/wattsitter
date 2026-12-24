@@ -42,8 +42,9 @@ services:
     # --no-access-log: the phone's button links hold tokens, kept out of `docker logs`.
     entrypoint: ["uvicorn", "wattsitter.app:app", "--host", "0.0.0.0", "--port", "8765",
                  "--no-proxy-headers", "--no-access-log"]
-    environment:  # the hub's voice; WATTSITTER_VOICE= (empty) in .env turns it off
+    environment:  # the hub's voice and ears; empty in .env (WATTSITTER_VOICE=) turns one off
       WATTSITTER_VOICE: "${WATTSITTER_VOICE-http://127.0.0.1:8095}"
+      WATTSITTER_EARS: "${WATTSITTER_EARS-http://127.0.0.1:8096}"
 
   voice:  # replies read aloud in one natural voice on every phone (ADR-015): Piper, offline
     build: voice
@@ -59,6 +60,21 @@ services:
     tmpfs: [/tmp]
     mem_limit: 512m
     pids_limit: 64
+
+  ears:  # what you say into the mic, as words (ADR-016): Whisper, offline; no clip is kept
+    build: ears
+    image: wattsitter-ears:local
+    # Like the voice: its own network, its port only on the hub's own 127.0.0.1.
+    ports: ["127.0.0.1:8096:5000"]
+    restart: unless-stopped
+    user: "${WATTSITTER_UID:-1000}:${WATTSITTER_GID:-1000}"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true  # its model is in the image: it downloads nothing and keeps nothing
+    tmpfs: [/tmp]
+    mem_limit: 1g  # it uses about half
+    pids_limit: 64
+    cpu_shares: 256  # when the hub is busy, the readings and the pages go first
 
   ntfy:  # push messages to the phone, on port 8090; iOS gets only a message id via ntfy.sh
     # 2.22.0 fixed a critical hole (SECURITY.md); pinned by digest, Dependabot updates it

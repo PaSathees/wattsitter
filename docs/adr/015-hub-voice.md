@@ -34,6 +34,7 @@ Option 3, with [Piper](https://github.com/OHF-Voice/piper1-gpl) (version 1.9.1) 
 - Replies sound the same on every phone, with nothing to set up.
 - No reply text leaves the home for speech. Nothing is paid per word.
 - Measured on a Mac M1: a short sentence (2 s of speech) is made in 0.7 s; a long one (9 s of speech) in 1.7 s. The hub's CPU is slower, but still faster than speech.
+- ONNX Runtime, which Piper uses, sends usage reports to Microsoft unless told not to. The image did not turn this off until 2026-12-24. It does now (`ORT_DISABLE_TELEMETRY=1`), and CI fails if the container has a connection to the outside after it speaks. What the reports held was not looked at.
 - One more service to run: about 120 MB for the voice and up to 512 MB of memory.
 - The page's security policy now lets audio play from memory (`media-src 'self' blob:`).
 - Other voices: change the two `ADD` lines and the `CMD` in `voice/Dockerfile`, with their checksums. Check each voice's licence in its `MODEL_CARD` first.

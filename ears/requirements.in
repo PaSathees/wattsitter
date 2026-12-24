@@ -1,0 +1,5 @@
+# What the ears image installs (ADR-016). requirements.txt pins it and everything under
+# it, with checksums. To change a version, edit this line, then from this folder run:
+# uv pip compile requirements.in --universal --python-version 3.12 --generate-hashes -o requirements.txt
+faster-whisper==1.2.1
+av<17  # 17 and up break faster-whisper 1.2.1: "unexpected keyword argument 'metadata_errors'"

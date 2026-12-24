@@ -15,6 +15,8 @@ RUN mkdir -m 755 /voices
 # it is free to use and share. Pinned to one commit of rhasspy/piper-voices, with checksums.
 ADD --checksum=sha256:470b4dd634c98f8a4850d7626ffc3dfc90774628eeef6605a6dd8f88f30a5903 --chmod=644 https://huggingface.co/rhasspy/piper-voices/resolve/5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7/en/en_GB/cori/high/en_GB-cori-high.onnx /voices/
 ADD --checksum=sha256:9e7fb5b5671612c22f3c81cbe46c1ae87b031a4632bcb509e499dad6f1e2adec --chmod=644 https://huggingface.co/rhasspy/piper-voices/resolve/5e5cbfd83ff2692b1220d72e3effc4a4a62c6dd7/en/en_GB/cori/high/en_GB-cori-high.onnx.json /voices/
+# ONNX Runtime, under it, reports its use to Microsoft unless told not to.
+ENV ORT_DISABLE_TELEMETRY=1
 WORKDIR /tmp
 EXPOSE 5000
 ENTRYPOINT ["python", "-m", "piper_tts.http_server", "--data-dir", "/voices", "--host", "0.0.0.0", "--port", "5000"]

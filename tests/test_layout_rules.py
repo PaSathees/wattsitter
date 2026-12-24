@@ -417,6 +417,14 @@ def test_a_retry_the_phone_refuses_asks_for_a_tap_not_says_blocked():
     assert "again = true;" in err.group()
 
 
+def test_a_link_to_a_post_or_a_why_answer_opens_the_page_there():
+    """Why? on a question already explained links to its answer, which may be far above."""
+    found = re.search(r"const shown = /(.+?)/\.test\(location\.hash\)", CHAT_JS)
+    assert found
+    for link, there in (("#n-12", True), ("#why-3", True), ("#chat", False), ("#why-", False)):
+        assert bool(re.search(found[1], link)) is there, link
+
+
 def test_the_box_gets_its_own_hint_back_after_the_mic():
     """ "Tap the mic to go on." stayed in the empty box for the whole visit."""
     assert "const HINT = box.placeholder;" in CHAT_JS

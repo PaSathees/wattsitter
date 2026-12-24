@@ -16,8 +16,8 @@
 
   // Scrolling: open at the newest message, and follow new words as they arrive,
   // unless the owner has scrolled up to read something older. A link to one post
-  // (#n-12, from the bell or a phone push) opens at that post instead.
-  const shown = /^#n-\d+$/.test(location.hash) && document.querySelector(location.hash);
+  // (#n-12, from the bell or a phone push) or to a Why? answer (#why-3) opens there instead.
+  const shown = /^#(n|why)-\d+$/.test(location.hash) && document.querySelector(location.hash);
   let follow = !shown;
   const toEnd = () => { main.scrollTop = main.scrollHeight; };
   main.addEventListener("scroll", () => {

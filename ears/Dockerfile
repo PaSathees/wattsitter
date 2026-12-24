@@ -1,7 +1,7 @@
 # The hub's ears (ADR-016): Whisper base.en (MIT) run by faster-whisper (MIT), in an image
 # of its own, so a bad recording cannot reach the app. Every part is pinned: the same bytes
 # every build. Needs Docker Engine 25 or newer (ADD --checksum).
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 # Each package with its checksums (requirements.in says how to remake the list).
 COPY requirements.txt /tmp/requirements.txt
 RUN python -m pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt \

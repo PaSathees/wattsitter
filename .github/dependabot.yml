@@ -1,39 +1,27 @@
-# A weekly pull request for each update: the Python libraries (uv.lock), the GitHub
-# Actions (pinned by SHA) and the Docker images (pinned by digest). CI checks each one.
+# A weekly pull request for each group of updates: the Python libraries (uv.lock, and the
+# voice's and the ears' requirements.txt), the GitHub Actions (pinned by SHA) and the Docker
+# images (pinned by digest). CI checks each one.
 version: 2
 updates:
-  - package-ecosystem: uv
-    directory: /
+  - package-ecosystem: uv  # not "pip" for the images: it writes their lock files differently
+    directories: [/, /voice, /ears]
     schedule: {interval: weekly}
     groups:
       python: {patterns: ["*"]}  # one PR for all the libraries
+    ignore:  # breaks faster-whisper 1.2.1 (ears/requirements.in); drop this when it is fixed
+      - dependency-name: av
+        versions: [">=17"]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
-  - package-ecosystem: docker
-    directory: /
+  - package-ecosystem: docker  # the app's image, the voice's (ADR-015) and the ears' (ADR-016)
+    directories: [/, /voice, /ears]
     schedule: {interval: weekly}
+    groups:
+      images: {patterns: ["*"]}  # all three start from the same Python: one PR
     ignore:  # a new Python (3.12 to 3.13) is a choice made by hand: ortools may not have it yet
       - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
-  - package-ecosystem: docker  # the hub's voice image (ADR-015): its base, like the app's
-    directory: /voice
-    schedule: {interval: weekly}
-    ignore:
-      - dependency-name: python
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-  - package-ecosystem: pip  # the voice image's locked packages, with their checksums
-    directory: /voice
-    schedule: {interval: weekly}
-  - package-ecosystem: docker  # the hub's ears image (ADR-016)
-    directory: /ears
-    schedule: {interval: weekly}
-    ignore:
-      - dependency-name: python
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-  - package-ecosystem: pip  # the ears image's locked packages, with their checksums
-    directory: /ears
-    schedule: {interval: weekly}
   - package-ecosystem: docker-compose
     directory: /
     schedule: {interval: weekly}

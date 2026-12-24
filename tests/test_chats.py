@@ -3,10 +3,13 @@ typing dots, Why? from Home, and the device an Ask chat is about."""
 
 import json
 import re
+from datetime import timedelta
 
-from tests.test_app import KEY, NOW, events, old_plan_chat, speaks
+from tests.test_app import ASK, KEY, NOW, events, old_plan_chat, speaks
 from wattsitter import app as web
 from wattsitter import notify, store
+from wattsitter.signals import Event
+from wattsitter.web import chat as webchat
 
 TOK = notify.token(KEY, "ask")
 
@@ -108,7 +111,7 @@ def test_why_shows_the_housemates_own_reason_once(home):
     page = c.get("/timeline").text
     assert 'action="/ask/why/1"' in page and f'value="{TOK}"' in page
     r = why(c)
-    assert (r.status_code, r.headers["location"]) == (303, "/timeline#chat")
+    assert (r.status_code, r.headers["location"]) == (303, "/timeline#why-1")
     log = store.chat_log(db, chat_id=1)
     assert [t.role for t in log] == ["agent", "owner", "agent"]
     assert log[1].text == "Why did you ask about Desk 2?"
@@ -119,6 +122,47 @@ def test_why_shows_the_housemates_own_reason_once(home):
     assert 'placeholder="Ask about it"' in page
     why(c)
     assert len(store.chat_log(db, chat_id=1)) == 3  # a second tap writes nothing
+
+
+def second_question(db):
+    """A question about a second plug, with its own event: question 2, event 2."""
+    store.plug_seen(db, site_id=1, mac="BB", name="Plug-2", ip="192.0.2.12", timers_on=True,
+                    now=NOW)  # fmt: skip
+    e = Event("left_on", "BB", NOW - timedelta(hours=3), {"minutes": 40, "peak_w": 5.0})
+    store.add_event(db, site_id=1, event=e, dedupe="e2")
+    assert store.add_question(db, site_id=1, event_id=2, mac="BB", decision=ASK, send_at=NOW,
+                              now=NOW) == 2  # fmt: skip
+
+
+def test_why_on_an_earlier_question_opens_at_its_answer_and_writes_nothing(client):
+    """Only the last message was checked, so Why on question 1, then 2, then 1 again wrote
+    the same two messages twice."""
+    c, db, _ = client
+    second_question(db)
+    assert why(c, 1).headers["location"] == "/timeline#why-1"
+    assert why(c, 2).headers["location"] == "/timeline#why-2"  # new: at it, not the chat's top
+    assert store.chat(db, chat_id=1).plug_mac == "BB"  # pyright: ignore[reportOptionalMemberAccess]
+    assert why(c, 1).headers["location"] == "/timeline#why-1"
+    runs = [t.run_id for t in store.chat_log(db, chat_id=1) if t.run_id]
+    assert runs == ["event:1", "event:2"]
+    assert store.chat(db, chat_id=1).plug_mac == "AA"  # pyright: ignore[reportOptionalMemberAccess]
+    page = c.get("/timeline").text
+    assert page.count('id="why-1"') == 1 and page.count('id="why-2"') == 1
+
+
+def test_why_answers_after_a_reply_that_failed(home):
+    """A failed reply is said, not saved, so the owner's message stayed the last one and
+    Why? wrote nothing. Code writes this answer, so it needs no model."""
+    c, db, _, _ = home
+    c.get("/ask")
+    c.post("/ask/say", data={"text": "Hi", "tok": TOK})
+    web.app.dependency_overrides[web.stepper] = lambda: None  # no API key
+    assert "No ANTHROPIC_API_KEY" in events(c.get(f"/ask/reply?tok={TOK}").text)[-1][1]
+    assert 1 in webchat.FAILED
+    why(c)
+    log = store.chat_log(db, chat_id=1)
+    assert [t.role for t in log] == ["agent", "owner", "owner", "agent"]
+    assert log[-1].run_id == "event:1"
 
 
 def test_why_links_the_housemates_run_when_it_has_one(home):
@@ -136,7 +180,8 @@ def test_why_needs_the_token_a_known_question_and_no_reply_due(home):
     assert why(c, question=99).status_code == 404
     c.get("/ask")
     c.post("/ask/say", data={"text": "Hi", "tok": TOK})
-    assert why(c).status_code == 303
+    r = why(c)
+    assert (r.status_code, r.headers["location"]) == (303, "/timeline#chat")  # no answer yet
     assert [t.role for t in store.chat_log(db, chat_id=1)] == ["agent", "owner"]
     assert store.chat(db, chat_id=1).plug_mac == ""  # pyright: ignore[reportOptionalMemberAccess]
 

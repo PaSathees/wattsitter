@@ -258,7 +258,8 @@ def why(question_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now,
         data: Db) -> RedirectResponse:  # fmt: skip
     """Why? on a Home question: the owner asks, and the Housemate's own reason answers,
     written by code (no model call). The chat is then about that device. Nothing is
-    written while a reply is due, or twice in a row for the same question."""
+    written while a reply is due (one that failed is not), or twice for the same question.
+    The Timeline opens at the answer, new or already there."""
     require(key, tok, "ask")
     db, site = data
     q = next((q for q in store.questions(db, site_id=site) if q.id == question_id), None)
@@ -269,18 +270,21 @@ def why(question_id: int, tok: Tok, cfg: Cfg, key: Secret, now: Now,
     chat_id, _ = open_chat(db, site, now)
     run_id = f"event:{q.event_id}"
     with chat.RUNS_LOCK:  # one step with /ask/say, so a message never loses its reply
-        last = store.chat_log(db, chat_id=chat_id)[-1]
-        if last.role == "agent" and last.run_id != run_id:  # else a reply is due, or done
+        told = any(t.run_id == run_id for t in store.chat_log(db, chat_id=chat_id))
+        due = chat.due(db, chat_id)
+        if not due:
+            store.set_focus(db, chat_id=chat_id, mac=q.plug_mac if q.plug_mac in macs else None)
+        if not due and not told:
             e = store.get_event(db, event_id=q.event_id)
             saw = f"I saw this: {words.event_words(e, names, tz=cfg.tz)}. " if e else ""
             name = names.get(q.plug_mac, "this device")
-            store.set_focus(db, chat_id=chat_id, mac=q.plug_mac if q.plug_mac in macs else None)
             store.add_turn(db, chat_id=chat_id, site_id=site, role="owner",
                            text=f"Why did you ask about {name}?", now=now)  # fmt: skip
             text = f"{saw}So I asked you: {q.decision.text}"
             store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=text, now=now,
                            run_id=run_id)  # fmt: skip
-    return RedirectResponse(TIMELINE, status_code=303)
+    here = told or not due  # its answer is in the chat: open there
+    return RedirectResponse(f"/timeline#why-{q.event_id}" if here else TIMELINE, status_code=303)
 
 
 def _do(db: Connection, cfg: Config, site: int, chat_id: int, d: assistant.Draft,

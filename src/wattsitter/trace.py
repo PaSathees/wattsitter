@@ -25,7 +25,17 @@ from typing import Any
 from wattsitter import store
 
 IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
-MAC = re.compile(r"\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\b")
+MAC = re.compile(
+    r"\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\b"
+    # or 12 hex digits in a row; with a letter, so a long number stays
+    r"|(?<![0-9A-Za-z])(?=\d*[A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Za-z])"
+)
+_G = "[0-9A-Fa-f]{1,4}"  # one group of an IPv6 address
+_GS = rf"(?:{_G}(?::{_G}){{0,6}})?"  # up to 7 groups, or none
+IPV6 = re.compile(  # all 8 groups, or fewer round a "::"
+    rf"(?<![0-9A-Za-z:])(?=:*[0-9A-Fa-f])(?:(?:{_G}:){{7}}{_G}|{_GS}::{_GS}"
+    r"(?::?\[ip\])?)(?:%\w+)?(?![0-9A-Za-z:])"  # [ip]: an IPv4 end, hidden first; %en0: its card
+)
 SECRET = re.compile(r"\bsk-[A-Za-z0-9_-]{8,}|\bBearer\s+\S+", re.IGNORECASE)  # API keys
 NAMED = re.compile(  # the value after key=, token: or "password": (JSON too)
     r'\b((?:api[_-]?key|key|token|secret|password)"?\s*[=:]\s*"?)[^\s",}]+', re.IGNORECASE
@@ -38,7 +48,7 @@ perf = time.perf_counter  # the clock for lengths; a test can swap it
 
 def private(text: str) -> str:
     """Hide IP and MAC addresses: they never reach a model (NFR-14)."""
-    return MAC.sub("[mac]", IP.sub("[ip]", text))
+    return MAC.sub("[mac]", IPV6.sub("[ip]", IP.sub("[ip]", text)))
 
 
 def short(value: object) -> str:

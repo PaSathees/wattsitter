@@ -34,7 +34,7 @@ def test_a_fresh_chat_closes_the_old_one_and_goes_to_the_timeline(home):
     c, db, _, _ = home
     old = asked(c, db, "What is on now?")
     r = c.get("/ask/new", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/timeline#chat"
+    assert r.status_code == 303 and r.headers["location"] == "/timeline"
     assert store.chat(db, chat_id=old).status == "closed"  # pyright: ignore[reportOptionalMemberAccess]
     c.get("/timeline")
     new = store.open_assistant(db, site_id=1, now=NOW)
@@ -69,7 +69,7 @@ def test_a_past_chat_reads_back_with_no_message_box(home):
     assert "What is on now?" in page and "An answer." in page
     assert 'hx-post="/ask/say"' not in page and "data-back" in page
     assert c.get(f"/ask/chats/{old + 1}", follow_redirects=False).headers["location"] == (
-        "/timeline#chat"
+        "/timeline"
     )
     assert c.get("/ask/chats/99").status_code == 404
 

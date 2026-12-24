@@ -89,6 +89,15 @@ def test_addresses_never_reach_the_model(db):  # NFR-14
     [
         ("10.0.0.1", "[ip]"),
         ("4c-eb-d6-aa-bb-0c", "[mac]"),
+        ("4CEBD6AABB0C is on", "[mac] is on"),  # a MAC with no separators
+        ("DVES_4cebd6aabb0c", "DVES_[mac]"),  # as in a plug's own topic
+        ("at fe80::1ff:fe23:4567:890a%en0.", "at [ip]."),  # IPv6
+        ("2001:0db8:85a3:0000:0000:8a2e:0370:7334", "[ip]"),
+        ("[::1]:8770", "[[ip]]:8770"),
+        ("::ffff:192.0.2.11", "[ip]"),  # an IPv4 address written as IPv6
+        ("202612240130 and 01:30:00", "202612240130 and 01:30:00"),  # a number, a time
+        ("on :: off", "on :: off"),
+        ("a hash 4cebd6aabb0c4cebd6aabb0c", "a hash 4cebd6aabb0c4cebd6aabb0c"),  # longer
         ("at 01:30, LKR 3.2, 0.031 kWh", "at 01:30, LKR 3.2, 0.031 kWh"),  # numbers stay
     ],
 )

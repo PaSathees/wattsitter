@@ -393,7 +393,7 @@ def _chat_home(db: Connection, site: int, chat_id: int, c: store.Chat) -> str:
     if c.kind == "setup":
         return f"/setup/{store.plug_of(db, site_id=site, mac=c.plug_mac)}"
     if c.kind == "review":
-        return "/timeline#chat"  # plan talk is in the Timeline chat now (ADR-014)
+        return "/timeline"  # plan talk is in the Timeline chat now (ADR-014)
     return "/ask" if c.status == "open" else f"/ask/chats/{chat_id}"
 
 

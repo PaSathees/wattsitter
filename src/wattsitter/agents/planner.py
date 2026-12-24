@@ -402,7 +402,7 @@ def plan(tools: Tools, *, llm: Llm, run_id: str) -> Plan:
 
 def _check(raw: dict[str, Any], t: PlanTools, choice: Choice) -> tuple[Plan, list[str]]:
     """The model's words for the chosen set, checked. A chosen change it neither keeps nor
-    leaves out is kept with code's words, so code's choice always reaches the owner."""
+    leaves out is kept with code's watts line, so code's choice always reaches the owner."""
     facts = "\n".join([choice.brief, *t.facts])
     names = [config.device(t.base.cfg, p).name for p in t.base.cfg.plugs]
     by_id = {c.id: c for c in choice.chosen}
@@ -457,10 +457,10 @@ def _bad(text: Any, names: list[str], facts: str) -> str:  # noqa: ANN401 (the m
 
 def _item(c: planner.Candidate, why: str, t: PlanTools) -> Item:
     if c.change is None:
-        return Item(c.plug, c.mac, None, why or f"{c.device} idles when you are not using it.",
+        return Item(c.plug, c.mac, None, why or c.draws,
                     c.saving, "", c.action, c.ready, c.action, c.wh, c.draws)  # fmt: skip
     before, after = planner.before_after(c.change, store.load_timers(t.base.app, mac=c.mac))
-    return Item(c.plug, c.mac, c.change, why or f"{c.device}: {before} to {after}.", c.saving,
+    return Item(c.plug, c.mac, c.change, why or c.draws, c.saving,
                 before, after, c.ready, wh=c.wh, draws=c.draws)  # fmt: skip
 
 

@@ -124,7 +124,7 @@ def _busy(db: Connection, chat_id: int, now: datetime) -> bool:
 
 REPLY_DUE = timedelta(minutes=2)  # a message this new has its reply about to start
 IDLE = timedelta(hours=1)  # an open chat quiet this long moves into the Timeline
-TIMELINE = "/timeline#chat"
+TIMELINE = "/timeline"  # no # link: the page opens at the newest message by itself
 
 
 @router.post("/ask/say", response_class=HTMLResponse)
@@ -141,7 +141,7 @@ def say(request: Request, text: Field, tok: Tok, key: Secret, now: Now,
 @router.post("/ask/talk")
 def talk(text: Field, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResponse:
     """Talk on a plan change, from a page outside the Timeline: the owner's words go into the
-    open chat, and the Timeline opens at the chat, where the reply streams. While a reply
+    open chat, and the Timeline opens at its end, where the reply streams. While a reply
     is due nothing is written, and a toast says to wait."""
     require(key, tok, "ask")
     text = chat.said(text)
@@ -154,7 +154,7 @@ def talk(text: Field, tok: Tok, key: Secret, now: Now, data: Db) -> RedirectResp
             store.add_turn(db, chat_id=chat_id, site_id=site, role="owner", text=text, now=now)
     if due:
         wait = toast_url("/timeline", "Wait for the reply first, then talk it over.", key)
-        return RedirectResponse(wait + "#chat", status_code=303)
+        return RedirectResponse(wait, status_code=303)
     return RedirectResponse(TIMELINE, status_code=303)
 
 

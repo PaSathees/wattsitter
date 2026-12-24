@@ -120,9 +120,8 @@ def test_a_zero_carbon_factor_means_no_gap():
 
 def test_a_chosen_change_the_model_skipped_is_kept_in_codes_words():
     p, _, _ = run(Script(propose([{"id": "c5", "why": WHY["c5"]}])))
-    assert [i.why for i in p.items] == [
-        "3D printer idles when you are not using it.", WHY["c5"],
-        "PeoTV box: Off at 01:00, every day to Off at 00:30, every day."]  # fmt: skip
+    assert [i.why for i in p.items] == [p.items[0].draws, WHY["c5"], p.items[2].draws]
+    assert p.items[0].draws.startswith("Draws about ")  # the watts, not the change again
 
 
 def test_the_model_may_leave_a_change_out_with_a_reason():

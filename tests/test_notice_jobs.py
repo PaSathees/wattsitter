@@ -6,7 +6,7 @@ from datetime import date, time, timedelta
 
 import pytest
 
-from tests.test_activity import failed
+from tests.test_activity import call, failed
 from tests.test_jobs import CFG, MONDAY
 from tests.test_send_pass import HUB, KEY, MORNING, asked, energy_at, noted, phone, send, sender  # noqa: F401
 from wattsitter import jobs, notify, prefs, store
@@ -204,6 +204,145 @@ def test_the_watch_pass_runs_the_outage_pass(app, tmp_path, phone):  # noqa: F81
     sent = jobs.run_due(app, energy_at(tmp_path, {}), replace(CFG, plugs={}), site_id=1,
                         now=NOON, sender=sender(phone))[2]  # fmt: skip
     assert [m.title for m in sent] == ["Lost contact with the plugs"]
+
+
+# the AI is back
+
+
+def waits(app, n, kind="left_on"):
+    """n alerts that nothing has looked at yet."""
+    for i in range(n):
+        e = Event(kind, "AA", NOON - timedelta(minutes=30 + i), {"minutes": 60, "peak_w": 5.0})
+        store.add_event(app, site_id=1, event=e, dedupe=f"{kind}-{i}")
+
+
+def out_since_1140(app):
+    failed(app, NOON - timedelta(minutes=20), "event:1")
+    return failed(app, NOON - timedelta(minutes=10), "event:1") - 1
+
+
+def outage_pass(app, phone, now=NOON):  # noqa: F811
+    return jobs.outage_pass(app, sender(phone), site_id=1, now=now, tz=CFG.tz)
+
+
+@pytest.mark.parametrize(("n", "said"), [(3, "3 alerts waited, none lost."),
+                                         (1, "1 alert waited, none lost."),
+                                         (0, "No alerts waited.")])  # fmt: skip
+def test_when_the_ai_is_back_one_notice_says_how_many_alerts_waited(app, phone, n, said):  # noqa: F811
+    """Only the start of an outage was told, so the owner never heard that it was over."""
+    waits(app, n)
+    first = out_since_1140(app)
+    assert [m.title for m in outage_pass(app, phone)] == ["AI out of reach"]
+    for eid, _ in store.new_events(app, site_id=1, kind="left_on"):
+        store.event_done(app, event_id=eid)  # it is looked at in the pass that finds the AI back
+    call(app, NOON + timedelta(minutes=15), "event:1")
+    call(app, NOON + timedelta(minutes=17), "event:2")  # back since the first one that worked
+    later = NOON + timedelta(minutes=20)
+    (m,) = outage_pass(app, phone, later)
+    assert (m.title, m.agent) == ("AI back", "hub")
+    assert m.text == f"Out from 11:40 to 12:15. {said}"
+    n_ = store.notices(app, site_id=1, now=later)[0]
+    assert (n_.kind, n_.link, n_.phone) == ("alert", f"/activity/outages/ai-{first}", "sent")
+    assert n_.at == NOON + timedelta(minutes=15)  # when it was back, not when it was noticed
+    assert store.setting(app, site_id=1, key="ai_out") == ""  # nothing left to tell
+    assert outage_pass(app, phone, later + timedelta(minutes=15)) == []  # once
+
+
+def test_an_alert_found_after_the_ai_is_back_did_not_wait(app, phone):  # noqa: F811
+    waits(app, 1)
+    out_since_1140(app)
+    outage_pass(app, phone)
+    call(app, NOON + timedelta(minutes=5), "event:1")
+    waits(app, 2, kind="unusual_use")
+    (m,) = outage_pass(app, phone, NOON + timedelta(minutes=15))
+    assert "1 alert waited" in m.text
+
+
+def test_the_count_is_the_newest_one_while_the_outage_goes_on(app, phone):  # noqa: F811
+    waits(app, 1)
+    out_since_1140(app)
+    outage_pass(app, phone)
+    waits(app, 2, kind="unusual_use")
+    assert outage_pass(app, phone, NOON + timedelta(minutes=15)) == []  # still out: not back
+    call(app, NOON + timedelta(minutes=20), "event:1")
+    (m,) = outage_pass(app, phone, NOON + timedelta(minutes=30))
+    assert "3 alerts waited" in m.text
+
+
+def test_an_alert_the_ai_never_looks_at_is_not_counted(app, phone):  # noqa: F811
+    """A health notice (lost contact) is written by code: it never waits for the AI."""
+    store.add_event(app, site_id=1, event=Event("offline", "AA", NOON, {}), dedupe="off")
+    out_since_1140(app)
+    outage_pass(app, phone)
+    call(app, NOON + timedelta(minutes=5), "event:1")
+    (m,) = outage_pass(app, phone, NOON + timedelta(minutes=15))
+    assert m.text.endswith("No alerts waited.")
+
+
+def test_an_outage_over_before_it_was_told_is_not_told_as_over(app, phone):  # noqa: F811
+    out_since_1140(app)
+    call(app, NOON - timedelta(minutes=5), "event:1")
+    assert outage_pass(app, phone) == [] and store.notices(app, site_id=1, now=NOON) == []
+
+
+def test_an_outage_over_a_day_long_names_its_days(app, phone):  # noqa: F811
+    out_since_1140(app)
+    outage_pass(app, phone)
+    back = NOON + timedelta(days=1)
+    call(app, back, "event:1")
+    (m,) = outage_pass(app, phone, back + timedelta(minutes=5))
+    assert m.text.startswith("Out from Mon 11:40 to Tue 12:00.")
+
+
+def test_an_alert_on_the_second_day_of_an_outage_counts_too(app, phone):  # noqa: F811
+    waits(app, 1)
+    out_since_1140(app)
+    outage_pass(app, phone)
+    waits(app, 1, kind="unusual_use")
+    assert outage_pass(app, phone, NOON + timedelta(days=2)) == []
+    call(app, NOON + timedelta(days=2, minutes=5), "event:1")
+    (m,) = outage_pass(app, phone, NOON + timedelta(days=2, minutes=15))
+    assert m.text == "Out from Mon 11:40 to Wed 12:05. 2 alerts waited, none lost."
+
+
+def test_a_hub_off_for_days_tells_no_old_news(app, phone):  # noqa: F811
+    """The AI came back, then the hub was off for two days: nobody needs to hear it now."""
+    out_since_1140(app)
+    outage_pass(app, phone)
+    call(app, NOON + timedelta(minutes=5), "event:1")
+    late = NOON + timedelta(days=2)
+    assert outage_pass(app, phone, late) == []
+    assert [n.title for n in store.notices(app, site_id=1, now=late)] == ["AI out of reach"]
+
+
+def test_an_old_outage_never_told_is_not_told_as_over(app, phone):  # noqa: F811
+    failed(app, NOON - timedelta(days=40), "event:1")
+    failed(app, NOON - timedelta(days=40, minutes=-5), "event:2")
+    outage_pass(app, phone)
+    call(app, NOON + timedelta(minutes=5), "event:1")
+    assert outage_pass(app, phone, NOON + timedelta(minutes=15)) == []
+
+
+@pytest.mark.parametrize("gone", ["1", "id > 1"])  # every call, or all but the first
+def test_an_outage_whose_calls_were_pruned_ends_with_no_notice(app, phone, gone):  # noqa: F811
+    out_since_1140(app)
+    outage_pass(app, phone)
+    app.execute(f"DELETE FROM llm_calls WHERE {gone}")
+    app.commit()
+    assert outage_pass(app, phone, NOON + timedelta(minutes=15)) == []
+
+
+def test_after_a_second_outage_its_own_end_is_told(app, phone):  # noqa: F811
+    out_since_1140(app)
+    outage_pass(app, phone)
+    call(app, NOON + timedelta(minutes=1), "event:1")
+    failed(app, NOON + timedelta(minutes=5), "event:2")
+    failed(app, NOON + timedelta(minutes=10), "event:2")  # out again before the next pass
+    assert [m.title for m in outage_pass(app, phone, NOON + timedelta(minutes=15))] == [
+        "AI out of reach"]  # fmt: skip
+    call(app, NOON + timedelta(minutes=20), "event:2")
+    (m,) = outage_pass(app, phone, NOON + timedelta(minutes=30))
+    assert m.text.startswith("Out from 12:05 to 12:20.")
 
 
 # watch-only mode ends on its date

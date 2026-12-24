@@ -17,6 +17,7 @@ from wattsitter.store.chats import (
     add_reads,
     add_trace,
     add_turn,
+    ai_back,
     ai_down,
     ai_down_since,
     chat,

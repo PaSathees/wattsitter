@@ -162,6 +162,12 @@ def voice_tok(key: str) -> str:
     return notify.token(key, "voice") if config.voice() else ""
 
 
+def ears_tok(key: str) -> str:
+    """The message bar's token for /hear, or "" when the hub has no ears: then the mic uses
+    the browser's own speech to text."""
+    return notify.token(key, "hear") if config.ears() else ""
+
+
 def stepper() -> StepSend | None:
     """The model, for the setup chat. None without ANTHROPIC_API_KEY."""
     return llm.claude_step(anthropic.Anthropic()) if os.environ.get("ANTHROPIC_API_KEY") else None

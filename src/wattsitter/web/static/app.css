@@ -158,6 +158,7 @@ footer.msgbar textarea::placeholder { white-space: nowrap; overflow: hidden; tex
 #mic.listening .mic-i { display: none; }
 #mic.listening .stop { display: inline; fill: currentColor; stroke: none; }
 .listening-note { margin: 0 auto 6px; max-width: 720px; color: var(--danger); font-size: 14px; }
+.listening-note.writing { color: var(--ink-muted); }  /* red is for listening and for a failure */
 
 /* Insights Overview: banners only when wrong, the summary card, then what is on now. Its
    title shows on a desktop only (a phone has the tabs). */

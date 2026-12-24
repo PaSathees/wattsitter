@@ -34,6 +34,7 @@ from wattsitter.web.deps import (
     Secret,
     Shell,
     Tok,
+    ears_tok,
     from_here,
     pages,
     require,
@@ -361,6 +362,7 @@ def chat_view(db: Connection, chat_id: int, key: str) -> dict[str, Any]:
         draft = None
     return {"draft": draft, "draft_tpl": "_ask_any.html", "tok": notify.token(key, "ask"),
             "voice": voice_tok(key),
+            "ears": ears_tok(key),
             "base": BASE, "turn_animal": "assistant", "joins": True,
             "log_chat": chat_id}  # fmt: skip
 

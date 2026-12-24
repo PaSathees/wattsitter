@@ -1,11 +1,12 @@
 {#- The message bar at a chat's foot: read aloud, the mic, the box and Send. base: where
     it posts; hint: the placeholder; tok: the form's token; voice: the token for the hub's
-    voice, "" when it has none (ADR-015). chat.js runs it and shows read aloud and the mic
+    voice, "" when it has none (ADR-015); ears: the token to have speech written down on
+    the hub, "" when it cannot (ADR-016). chat.js runs it and shows read aloud and the mic
     only where they can work. told: each finished reply, for a screen reader, once. -#}
 <footer class="msgbar">
   <p class="sr" id="told" role="status"></p>
   <p class="listening-note" id="heard" hidden><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Listening. Pauses are fine. Tap stop when done.</p>
-  <form hx-post="{{ base }}/say" hx-target="#chat" hx-swap="beforeend"{% if voice %} data-voice="{{ voice }}"{% endif %}>
+  <form hx-post="{{ base }}/say" hx-target="#chat" hx-swap="beforeend"{% if voice %} data-voice="{{ voice }}"{% endif %}{% if ears %} data-ears="{{ ears }}"{% endif %}>
     <input type="hidden" name="tok" value="{{ tok }}">
     <button type="button" class="round" id="speak" aria-pressed="false" aria-label="Read replies aloud" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/></svg></button>
@@ -16,3 +17,4 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
   </form>
 </footer>
+{% if ears %}<script src="/static/record.js?v={{ v }}" defer></script>{% endif %}{# before chat.js #}

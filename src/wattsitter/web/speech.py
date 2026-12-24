@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from wattsitter import config, notify, speech
 from wattsitter.config import Config
-from wattsitter.web.deps import Cfg, Field, Now, Secret, Shell, Tok, pages, require
+from wattsitter.web.deps import Cfg, Field, Now, Secret, Shell, Tok, ears_tok, pages, require
 from wattsitter.web.login import Owner
 
 router = APIRouter(dependencies=[Owner])
@@ -47,8 +47,9 @@ def page(request: Request, cfg: Cfg, key: Secret) -> HTMLResponse:
     rows = speech.saved(folder, phone)
     return pages.TemplateResponse(request, "speech.html", {
         "title": "Test the mic", "page": "settings", "base": BASE, "hint": "Read the line",
-        "tok": notify.token(key, "speech"), "voice": "", "marks": marks, "names": names,
-        "rows": rows, "todo": todo, **_view(rows, names, todo)})  # fmt: skip
+        "tok": notify.token(key, "speech"), "voice": "", "ears": ears_tok(key),
+        "marks": marks, "names": names, "rows": rows, "todo": todo,
+        **_view(rows, names, todo)})  # fmt: skip
 
 
 @router.post(f"{BASE}/say", response_class=HTMLResponse)

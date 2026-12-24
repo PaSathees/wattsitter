@@ -34,6 +34,8 @@ from wattsitter import config  # noqa: E402
 
 DEV = ROOT / "dev"
 PORT = 8770
+WATCHED = ("*.css", "*.js", "*.html")  # beside *.py: the links' stamp (deps.asset_stamp) and
+# the templates are read at the start, so a change needs a restart
 SNAP = (
     "import sqlite3, sys; s = sqlite3.connect(sys.argv[1]);"
     " d = sqlite3.connect(sys.argv[2]); s.backup(d)"
@@ -194,12 +196,8 @@ def main() -> None:
             "--reload",
             "--reload-dir",
             str(ROOT / "src"),
-            "--reload-include",
-            "*.css",
-            "--reload-include",
-            "*.html",
-        ]  # fmt: skip: CSS and templates too, so the
-        # stamp on the CSS links (deps.asset_stamp) follows every change
+            *(x for glob in WATCHED for x in ("--reload-include", glob)),
+        ]
         subprocess.run(cmd, env=env, check=False)
     except KeyboardInterrupt:
         pass

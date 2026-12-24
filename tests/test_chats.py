@@ -181,7 +181,7 @@ def test_why_needs_the_token_a_known_question_and_no_reply_due(home):
     c.get("/ask")
     c.post("/ask/say", data={"text": "Hi", "tok": TOK})
     r = why(c)
-    assert (r.status_code, r.headers["location"]) == (303, "/timeline#chat")  # no answer yet
+    assert (r.status_code, r.headers["location"]) == (303, "/timeline")  # no answer yet
     assert [t.role for t in store.chat_log(db, chat_id=1)] == ["agent", "owner"]
     assert store.chat(db, chat_id=1).plug_mac == ""  # pyright: ignore[reportOptionalMemberAccess]
 
@@ -291,7 +291,7 @@ def test_an_old_plan_talks_log_goes_back_to_the_timeline_chat(home):
     c, db, _, _ = home
     old = old_plan_chat(db, item_id=1)
     store.add_turn(db, chat_id=old, site_id=1, role="agent", text="Hi.", now=NOW)
-    assert 'href="/timeline#chat" data-back' in flat(c.get(f"/activity/chats/{old}").text)
+    assert 'href="/timeline" data-back' in flat(c.get(f"/activity/chats/{old}").text)
 
 
 def test_an_answer_shows_what_i_used_and_keeps_it_after_a_reload(home):

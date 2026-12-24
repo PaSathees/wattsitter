@@ -21,6 +21,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from wattsitter import actuator, config, goal, notify, planner, store
+from wattsitter.checks import nothing_new
 from wattsitter.web import fmt
 from wattsitter.web.deps import (
     ONE_TAP,
@@ -216,7 +217,9 @@ def fix_card(i: store.PlanItem, looks: dict[str, dict[str, str]], key: str,
             "tag": TAGS["talk" if talk else "do" if primary and primary[0] == "do"
                         else "done" if primary else ""],
             "kg": w.kg, "gap": "",
-            "line": i.draws or i.why, "why": i.why if i.draws else "", "talk": talk,
+            "line": i.draws or i.why,  # a reason that only repeats the card is not shown
+            "why": "" if not i.draws or nothing_new(i.why, f"{i.was} {i.becomes} {i.draws}")
+                   else i.why, "talk": talk,
             "primary": buttons.get(primary[0]) if primary else None,
             "not_now": buttons["not_now"]}  # fmt: skip
 

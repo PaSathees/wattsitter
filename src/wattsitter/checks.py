@@ -17,6 +17,12 @@ def made_up(text: str, facts: str) -> list[str]:
     return [n for n in NUMBER.findall(text) if _norm(n) not in known]
 
 
+def nothing_new(text: str, shown: str) -> bool:
+    """Does text only say again what the owner already sees: it has numbers, and every one of
+    them is in what is shown? With no number its words may be new, so no."""
+    return bool(NUMBER.search(text)) and not made_up(text, shown)
+
+
 def _norm(n: str) -> str:
     """One spelling per number: 7:00 = 07:00, 1.50 = 1.5, 03 = 3."""
     if ":" in n:

@@ -41,7 +41,7 @@ def test_an_old_plan_talk_link_opens_the_timeline_chat(home, scope):
     """Plan talk is in the Timeline chat now: a saved link or an old Logs link still works."""
     c, db, _, _ = home
     r = c.get(f"/plan/talk/{scope}", follow_redirects=False)
-    assert (r.status_code, r.headers["location"]) == (303, "/timeline#chat")
+    assert (r.status_code, r.headers["location"]) == (303, "/timeline")
     assert db.execute("SELECT count(*) FROM chats").fetchone()[0] == 0  # none opened
     for act in ("say", "act", "drop", "restart"):  # the old page's own forms are gone
         assert c.post(f"/plan/talk/{scope}/{act}", data={"tok": tok(scope)}).status_code == 404

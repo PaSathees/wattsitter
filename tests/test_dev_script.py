@@ -103,3 +103,9 @@ def test_the_copy_drops_an_old_copys_journal_files(tmp_path, monkeypatch):
         (data / f).write_text("old")
     dev.copy_from_hub("edge-hub", "/data")
     assert not list(data.glob("*-wal")) and not list(data.glob("*-shm"))
+
+
+def test_the_preview_restarts_on_every_file_its_stamp_or_pages_come_from():
+    """The stamp on the CSS and script links is made at the start. A script edit did not
+    restart it, so the browser kept the old script."""
+    assert set(dev.WATCHED) == {"*.css", "*.js", "*.html"}

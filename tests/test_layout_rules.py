@@ -425,6 +425,15 @@ def test_a_link_to_a_post_or_a_why_answer_opens_the_page_there():
         assert bool(re.search(found[1], link)) is there, link
 
 
+def test_no_link_opens_the_timeline_at_the_top_of_its_chat():
+    """A link to #chat scrolled to where the chat starts, so in a long one the newest message
+    was below the screen. With no # the page opens at the newest message by itself."""
+    src = Path(__file__).parent.parent / "src/wattsitter"
+    code, pages = list(src.rglob("*.py")), list(src.rglob("*.html"))
+    assert code and [f.name for f in code if "#chat" in f.read_text()] == []
+    assert pages and [f.name for f in pages if re.search(r'href="[^"]*#chat"', f.read_text())] == []
+
+
 def test_the_box_gets_its_own_hint_back_after_the_mic():
     """ "Tap the mic to go on." stayed in the empty box for the whole visit."""
     assert "const HINT = box.placeholder;" in CHAT_JS

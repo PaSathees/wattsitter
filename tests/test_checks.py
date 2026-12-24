@@ -2,7 +2,7 @@
 
 import pytest
 
-from wattsitter.checks import breaks, made_up
+from wattsitter.checks import breaks, made_up, nothing_new
 from wattsitter.config import Rule
 
 FACTS = """Desk 2 was on at about 5 W from 01:00 to 07:59 on Tue 03 Nov.
@@ -19,6 +19,22 @@ def test_a_made_up_number_is_found():
 
 def test_numbers_match_however_they_are_written():
     assert made_up("on at 7:00, LKR 3.20, on the 3rd, 0.0130 kg", FACTS) == []
+
+
+CARD = """Off at 00:30, every day. Off at 20:30, every day
+Draws about 2 W from 20:30 to 00:30, every day. Not in use then on any of the last 9 days."""
+
+
+@pytest.mark.parametrize(
+    ("why", "repeats"),
+    [("It now switches off at 20:30 instead of 00:30, not in use on any of the last 9 days.", True),
+     ("It draws 2 W for nothing.", True),
+     ("It was on after 20:30 on 5 of the last 7 days, but only by mistake.", False),  # new facts
+     ("It is only used in short bursts.", False),  # no number: its words may be new
+     ("", False)],
+)  # fmt: skip
+def test_a_reason_with_only_the_cards_numbers_says_nothing_new(why, repeats):
+    assert nothing_new(why, CARD) is repeats
 
 
 def test_a_wrong_time_is_a_made_up_number():

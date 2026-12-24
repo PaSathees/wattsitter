@@ -30,7 +30,7 @@ def move(ready=True):
             " last 14 days.")  # fmt: skip
 
 
-ACTION = ("AA", planner_agent.action_json(planner_agent.ACTION), "It idles at 2 W.",
+ACTION = ("AA", planner_agent.action_json(planner_agent.ACTION), "Its clock runs for nobody.",
           "Saves about 0.95 kWh.", True, "", planner_agent.ACTION, 950,
           "Draws about 2 W while idle, about 19 hours a day.")  # fmt: skip
 TALK = ("AA", PAIR.to_json(), "It is in use late on 2 days.", "Saves about 0.4 kWh.", False,
@@ -96,12 +96,28 @@ def test_each_fix_says_who_acts_why_and_how_much_of_the_gap_it_closes(home):
     assert 'class="fix-tag auto">' in p and ">Wattsitter sets it<" in p
     assert ">You do this<" in p and ">Talk first<" in p
     why = p.split('<details class="why"><summary>Why</summary>')[1].split("</details>")[0]
-    assert "Draws about 2 W while idle" in why and "<p>It idles at 2 W.</p>" in why  # folded
+    assert "Draws about 2 W while idle" in why and "<p>Its clock runs for nobody.</p>" in why
     assert "of the gap" not in p  # no goal status: nothing to close
     heading(db)  # 63.6 kg heading to a 60 kg goal: a 3.6 kg gap
     p = page(c)
     assert "Closes 11% of the gap" in p  # 0.40 of 3.6
     assert "Closes 1% of the gap" in p  # 0.03 rounds up to 1%
+
+
+def test_a_reason_that_repeats_the_card_is_not_shown(home):
+    """ "The box now switches off at 20:30 instead of 00:30" said the change and the watts
+    line again, and as if it were done already."""
+    c, _, _, _ = home
+    p = page(c)
+    assert "Draws about 2 W from 06:00 to 07:30" in p  # the watts line stays
+    assert "Nobody uses it before 07:30." not in p and "in use late on 2 days" not in p
+    assert p.count('<details class="why"><summary>Why</summary>') == 3
+
+
+def test_an_older_change_with_no_watts_line_keeps_its_reason(home):
+    c, db, _, _ = home
+    plan(db, (*move()[:8], ""), week="2026-11-09")
+    assert "Nobody uses it before 07:30." in page(c)
 
 
 def test_the_gap_share_words():
@@ -407,12 +423,12 @@ def test_talk_on_a_change_opens_the_timeline_chat_with_it(home):
     assert 'action="/ask/talk"' in p and 'name="text" value="Talk over the Desk 2 change."' in p
     said = {"text": "Talk over the Desk 2 change.", "tok": notify.token(KEY, "ask")}
     r = c.post("/ask/talk", data=said, follow_redirects=False)
-    assert (r.status_code, r.headers["location"]) == (303, "/timeline#chat")
+    assert (r.status_code, r.headers["location"]) == (303, "/timeline")
     timeline = c.get("/timeline").text
     assert "Talk over the Desk 2 change." in timeline and 'sse-connect="/ask/reply' in timeline
     r = c.post("/ask/talk", data={"text": "Again", "tok": said["tok"]}, follow_redirects=False)
     owner = [t.text for t in store.chat_log(db, chat_id=1) if t.role == "owner"]
     assert owner == ["Talk over the Desk 2 change."]  # one at a time: a reply is due
     wait = r.headers["location"]  # and it says so, not a silent loss
-    assert wait.startswith("/timeline?said=Wait%20for%20the%20reply") and wait.endswith("#chat")
+    assert wait.startswith("/timeline?said=Wait%20for%20the%20reply") and "#" not in wait
     assert "Wait for the reply first, then talk it over." in c.get(wait).text

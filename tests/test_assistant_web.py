@@ -170,5 +170,5 @@ def test_talk_it_over_goes_through_after_a_failed_reply(home):
     assert "Something went wrong" in events(c.get(f"/ask/reply?tok={TOK}").text)[-1][1]
     r = c.post("/ask/talk", data={"text": "Talk over the Desk 2 change.", "tok": TOK},
                follow_redirects=False)  # fmt: skip
-    assert r.headers["location"] == "/timeline#chat"
+    assert r.headers["location"] == "/timeline"
     assert [role for _, role, _ in store.turns(db, chat_id=1)] == ["agent", "owner", "owner"]

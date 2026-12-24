@@ -25,6 +25,15 @@ updates:
   - package-ecosystem: pip  # the voice image's locked packages, with their checksums
     directory: /voice
     schedule: {interval: weekly}
+  - package-ecosystem: docker  # the hub's ears image (ADR-016)
+    directory: /ears
+    schedule: {interval: weekly}
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: pip  # the ears image's locked packages, with their checksums
+    directory: /ears
+    schedule: {interval: weekly}
   - package-ecosystem: docker-compose
     directory: /
     schedule: {interval: weekly}

@@ -63,6 +63,7 @@ In (v1):
 - History and trace: every change, reason, LLM call and cost
 - Evals in CI; watch-only mode trial
 - Read aloud in one voice made on the hub (Piper, offline), the phone's own voice as the fallback (ADR-015)
+- Speech to text made on the hub (Whisper, offline), with the home's device names as a hint (ADR-016)
 
 Later:
 - Forecast models with weather features (E2); small local model on the hub (E3); fine-tune (E5)

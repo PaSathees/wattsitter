@@ -109,6 +109,12 @@ def voice() -> str:
     return os.environ.get("WATTSITTER_VOICE", "").rstrip("/")
 
 
+def ears() -> str:
+    """Where the hub's ears answer (ADR-016), from WATTSITTER_EARS; "" when they are off,
+    and the page uses the browser's own speech to text."""
+    return os.environ.get("WATTSITTER_EARS", "").rstrip("/")
+
+
 def owner() -> Owner | None:
     """The phone's settings from the environment (.env). None: WATTSITTER_HUB not set."""
     if not (hub := os.environ.get("WATTSITTER_HUB", "").rstrip("/")):

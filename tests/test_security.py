@@ -21,7 +21,7 @@ from tests.test_actuator import NOW as A_NOW
 from tests.test_actuator import home  # noqa: F401 (the fixture)
 from tests.test_app import KEY
 from tests.test_login import PASSWORD, locked, sign_in  # noqa: F401 (the fixture)
-from wattsitter import actuator, notify, store
+from wattsitter import actuator, hear, notify, store
 from wattsitter import app as web
 from wattsitter.config import Device
 from wattsitter.web import deps, login
@@ -363,3 +363,53 @@ def test_the_web_app_finds_the_voice_and_it_can_be_turned_off():
     """On by default, on the hub's own 127.0.0.1; WATTSITTER_VOICE= (empty) in .env turns
     it off, and the phone's own voice reads instead."""
     assert 'WATTSITTER_VOICE: "${WATTSITTER_VOICE-http://127.0.0.1:8095}"' in _service("web")
+
+
+# --- the hub's ears (ADR-016)
+
+EARS_IMAGE = (ROOT / "ears" / "Dockerfile").read_text()
+EARS_LOCK = (ROOT / "ears" / "requirements.txt").read_text()
+
+
+def test_only_the_hub_can_reach_the_ears_and_they_have_limits():
+    """Like the voice: their own network, the port only on 127.0.0.1, no folder of the
+    hub's, no API key, and nothing they can change. A recording is a file from outside, so
+    whatever a bad one breaks stays in this container."""
+    e = _service("ears")
+    assert "network_mode" not in e and 'ports: ["127.0.0.1:8096:5000"]' in e
+    assert "cap_drop: [ALL]" in e and "no-new-privileges:true" in e and "read_only: true" in e
+    assert "mem_limit:" in e and "pids_limit:" in e and "cpu_shares:" in e
+    assert "env_file" not in e and "volumes" not in e
+
+
+def test_the_ears_image_is_pinned_to_the_byte_and_works_offline():
+    assert re.search(r"^FROM python:\S+@sha256:[0-9a-f]{64}$", EARS_IMAGE, re.M)
+    assert "--require-hashes -r /tmp/requirements.txt" in EARS_IMAGE
+    packages = re.findall(r"^(\S+)==\S+ \\$", EARS_LOCK, re.M)
+    assert "faster-whisper" in packages and "ctranslate2" in packages
+    files = re.findall(r"ADD --checksum=sha256:[0-9a-f]{64} --chmod=644 (\S+)", EARS_IMAGE)
+    assert len(files) == 4 and all("/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/" in f
+                                   for f in files)  # fmt: skip
+    assert "pip uninstall -y pip" in EARS_IMAGE and "HF_HUB_OFFLINE=1" in EARS_IMAGE
+
+
+@pytest.mark.parametrize("image", [VOICE_IMAGE, EARS_IMAGE], ids=["voice", "ears"])
+def test_the_voice_and_the_ears_report_nothing_to_microsoft(image):
+    """ONNX Runtime, inside both, sends usage reports to Microsoft unless told not to. The
+    voice did from 2026-12-12 to 12-24. CI's start-up test checks the connections."""
+    assert re.search(r"^ENV .*\bORT_DISABLE_TELEMETRY=1\b", image, re.M)
+
+
+def test_the_ears_can_open_their_model_folder():
+    """As for the voice: made by ADD, only root could open it."""
+    made = EARS_IMAGE.index("RUN mkdir -m 755 /model")
+    assert made < EARS_IMAGE.index("\nADD ")
+
+
+def test_the_web_app_finds_the_ears_and_they_can_be_turned_off():
+    assert 'WATTSITTER_EARS: "${WATTSITTER_EARS-http://127.0.0.1:8096}"' in _service("web")
+
+
+def test_the_app_and_the_ears_agree_on_the_longest_clip():
+    in_ears = re.search(r"^CLIP_MAX = ([\d_]+)", (ROOT / "ears" / "server.py").read_text(), re.M)
+    assert in_ears and int(in_ears.group(1)) == hear.CLIP_MAX

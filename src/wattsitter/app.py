@@ -23,6 +23,7 @@ from wattsitter.web import (
     devices,
     groups,
     headers,
+    hear,
     home,
     login,
     notifications,
@@ -71,6 +72,7 @@ app.include_router(assistant.router)
 app.include_router(plan.router)
 app.include_router(timeline.router)
 app.include_router(voice.router)
+app.include_router(hear.router)
 app.include_router(speech.router)
 
 

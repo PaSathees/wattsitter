@@ -4,9 +4,10 @@ message of the owner.
 Two parts. `focus` finds the devices the owner means: a name written in the message counts
 at once; with none, one small model call picks from each device's name, room and what
 (general for any home: no word lists). `pack` then writes the brief: the time, the goal,
-every device in one line, and for each device in focus its card and its last 7 days on the
-timeline, each line with its time. Older things, and other devices, are one tool call
-away (recall and the read tools), so the pack stays small and recent.
+every device in one line, and for each device in focus its card, its open changes in this
+week's plan and its last 7 days on the timeline, each line with its time. Older things, and
+other devices, are one tool call away (recall and the read tools), so the pack stays small
+and recent.
 """
 
 from collections.abc import Sequence
@@ -101,11 +102,33 @@ def pack(t: PlanTools, focus: Sequence[str], *, about: str = "") -> Pack:
         plug, mac = plugs[name]
         found = timeline.entries(b.app, site_id=b.site_id, now=b.now, since=b.now - BACK, mac=mac)
         lines = timeline.say(found, names=names, since=b.now - BACK, tz=b.cfg.tz, most=LINES)
-        blocks.append(_cut(f"About {name}:\n{card(b.app, b.cfg, plug)}\n{lines}", room))
+        plan = _planned(t, mac)
+        about_it = "\n".join([f"About {name}:", card(b.app, b.cfg, plug), *plan, lines])
+        blocks.append(_cut(about_it, room))
         n = min(len(found), LINES)
         used += [f"{name}: its details", f"{name}: {n} thing{'s' if n != 1 else ''} from the"
                  " last 7 days"]  # fmt: skip
+        if plan:
+            used.append(f"{name}: {len(plan)} change{'s' if len(plan) != 1 else ''} in this"
+                        " week's plan")  # fmt: skip
     return Pack("\n\n".join(["\n".join(head), *blocks]), tuple(used))
+
+
+def _planned(t: PlanTools, mac: str) -> list[str]:
+    """The device's open changes in this week's plan, a line each (FM-16): without them the
+    Assistant denied a change its own plan proposed. Before the timeline, so a long history
+    never cuts them off."""
+    b = t.base
+    latest = store.latest_plan(b.app, site_id=b.site_id)
+    items = store.plan_items(b.app, plan_id=latest[0]) if latest else []
+    lines = []
+    for i in items:
+        if i.plug_mac == mac and i.status == "open":
+            what = f"{i.was} to {i.becomes}" if i.was else i.becomes
+            can = "Ready for the owner's Do it." if i.ready else "Only to talk over."
+            said = " ".join(x for x in (i.why, i.saving, can) if x)
+            lines.append(f"In this week's plan, item {i.id}: {what}. {said}")
+    return lines
 
 
 def _plugs(t: PlanTools) -> list[tuple[str, str, str]]:

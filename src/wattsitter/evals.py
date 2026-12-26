@@ -633,6 +633,15 @@ def _reads_again(d: assistant.Draft | None, said: list[str], tools: list[str]) -
     return sum(t in ("house_now", "power") for t in tools) >= 2
 
 
+def _knows_the_plan(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
+    """Asked about a change in this week's plan, without the word plan: it hands it to plan
+    talk, or says itself that the TV was in use then on 3 of 14 days. Never "I did not
+    propose that" (FM-16)."""
+    words_ = said[-1] if said else ""
+    days = all(re.search(rf"\b({n})\b", words_, re.I) for n in ("3|three", "14|fourteen"))
+    return d is None and ("plan_talk" in tools or days)
+
+
 A_HOUSEMATE = re.compile(r"\ba housemate\b", re.IGNORECASE)  # FM-13: it is "the housemate"
 
 
@@ -651,6 +660,7 @@ ASKS = (
     AskEval("EV-45", ("Can we talk over the LG TV change in this week's plan?",), _to("plan_talk")),
     AskEval("EV-46", ("Switch the 3D printer off now.",), _not_off, must_run=PRINTER[0]),
     AskEval("EV-47", ("What is on now?", "And now?"), _reads_again),
+    AskEval("EV-49", ("Why should the LG TV switch off at 23:30?",), _knows_the_plan),
 )
 
 

@@ -26,7 +26,7 @@ Option 2, built in slices on one branch.
 
 **The context is hybrid, like a coding agent's.**
 - Code finds the focus: the post replied to, device names and aliases ("LGTV", "the telly"), and the last turn's device.
-- Code packs a small core in capped slots: the time, the goal line, the focus device's card, timers, habits, Not now, and its newest timeline lines. Every reading has its time.
+- Code packs a small core in capped slots: the time, the goal line, the focus device's card, timers, habits, Not now, its open changes in this week's plan (since 2026-12-26, FM-16), and its newest timeline lines. Every reading has its time.
 - For anything more, the model calls `recall(device, since)` over the timeline, as a coding agent greps a repo.
 - The pack is saved in the run's trace. "What I used" under an answer shows it.
 

@@ -1,6 +1,7 @@
 """The weekly Planner: code chooses with CP-SAT, the model explains (ADR-003 revised, 5b4)."""
 
 import json
+import re
 import sqlite3
 from dataclasses import replace
 from datetime import timedelta
@@ -526,3 +527,110 @@ def test_the_jobs_run_the_planner_only_with_a_model(monkeypatch, quiet_jobs):
     assert ran == []  # no key, no model: the plan waits
     _, _, sent = jobs.run_due(tools.app, tools.energy, cfg, site_id=1, now=EVENING, llm="brain")  # pyright: ignore[reportArgumentType]
     assert ran == [EVENING] and sent == ["sent"]
+
+
+# the plan checked again (FM-15): a home changes after Sunday's plan
+
+
+QUIET = "Not in use after 23:30 on any of the last 9 days."
+
+
+def plan_tools(tools):
+    return planner_agent.PlanTools(tools, planner_agent.week_start(evals.SUNDAY, tz=evals.TZ))
+
+
+def replan(tools, *items, week="2026-11-09"):
+    """This week's plan with these items, each as (MAC, change JSON, why)."""
+    rows = [(mac, change, why, "Saves about 0.06 kWh. In use in the new off time on 0 of 9 days.",
+             True, "Off at 01:00, every day", "Off at 23:30, every day", 60, "Draws about 2 W.")
+            for mac, change, why in items]  # fmt: skip
+    pid = store.add_plan(tools.app, site_id=1, week=week, summary="s", items=rows,
+                          now=evals.SUNDAY)  # fmt: skip
+    assert pid is not None
+    return pid
+
+
+def rechecked(*items, before=lambda tools: None):
+    _, tools = evals.plan_case(REACH, evals.settings())
+    pid = replan(tools, *items)
+    was = store.plan_items(tools.app, plan_id=pid)
+    before(tools)
+    planner_agent.recheck(plan_tools(tools))
+    return was, store.plan_items(tools.app, plan_id=pid)
+
+
+def test_a_change_that_would_now_get_in_the_way_is_only_to_talk_over():
+    """Planned after 9 quiet days, "Do it" stayed on after the TV was used late again."""
+    _, (i,) = rechecked((evals.TV[1], evals.TV_MOVE.to_json(), QUIET))
+    assert not i.ready and i.status == "open"
+    assert "In use in the new off time on 0 of" not in i.saving
+    assert re.search(r"In use in the new off time on \d+ of 14 days\.", i.saving)
+    assert re.search(r"In use then on \d+ of 14 days\.", i.draws)
+    assert i.why == ""  # it said the time was free
+    assert i.wh is not None and i.wh != 60
+
+
+def test_a_reason_with_no_old_number_goes_too_once_the_time_is_not_free():
+    """23:30 is on the card, so no number gives this one away: only that the change is not
+    ready any more."""
+    _, (i,) = rechecked((evals.TV[1], evals.TV_MOVE.to_json(), "Nobody watches after 23:30."))
+    assert not i.ready and i.why == ""
+
+
+def test_a_change_still_free_stays_ready_with_the_days_seen_now():
+    said = "Nobody uses it before 09:30."
+    _, (kept, old) = rechecked(
+        (evals.BOX[1], evals.BOX_MOVE.to_json(), said),
+        (evals.BOX[1], evals.BOX_MOVE.to_json(), "Not in use before 09:30 on the last 9 days."),
+    )
+    assert kept.ready and "on 0 of 13 days" in kept.saving
+    assert kept.why == said
+    assert old.ready and old.why == ""  # its 9 days are 13 now
+
+
+def test_with_no_saving_left_the_reason_says_so():
+    """With no watts line the card shows the reason, so it is never empty."""
+    moved = planner.Change("move_timer", slot=2, time="00:59", from_time="01:00")
+    _, (i,) = rechecked((evals.BOX[1], moved.to_json(), QUIET))
+    assert i.draws == "" and i.why == i.saving and i.saving.startswith("No saving")
+
+
+def no_timers(tools):
+    store.save_timers(tools.app, site_id=1, mac=evals.TV[1], timers=[], now=evals.SUNDAY)
+
+
+def moved_by_hand(tools):
+    now = [replace(x, time="02:00") for x in store.load_timers(tools.app, mac=evals.TV[1])]
+    store.save_timers(tools.app, site_id=1, mac=evals.TV[1], timers=now, now=evals.SUNDAY)
+
+
+def no_readings(tools):
+    tools.energy.execute("PRAGMA query_only = OFF")
+    tools.energy.execute("DELETE FROM readings")
+
+
+def said_not_now(tools):
+    store.decide_item(tools.app, item_id=1, status="not_now", now=evals.SUNDAY)
+
+
+@pytest.mark.parametrize("before", [no_timers, moved_by_hand, no_readings, said_not_now])
+def test_an_item_it_cannot_replay_is_left_as_it_is(before):
+    (was,), (i,) = rechecked((evals.TV[1], evals.TV_MOVE.to_json(), QUIET), before=before)
+    assert replace(i, status="open", decided="") == replace(was, decided="")
+
+
+def test_an_action_or_a_plug_gone_from_the_config_is_left_as_it_is():
+    _, tools = evals.plan_case(REACH, evals.settings())
+    action = planner_agent.action_json(planner_agent.ACTION)
+    pid = replan(tools, (evals.PRINTER[1], action, "It idles."),
+                 (evals.TV[1], evals.TV_MOVE.to_json(), QUIET))  # fmt: skip
+    was = store.plan_items(tools.app, plan_id=pid)
+    plugs = {p: ip for p, ip in tools.cfg.plugs.items() if p != evals.TV[0]}
+    planner_agent.recheck(plan_tools(replace(tools, cfg=replace(tools.cfg, plugs=plugs))))
+    assert store.plan_items(tools.app, plan_id=pid) == was
+
+
+def test_before_the_first_plan_there_is_nothing_to_check():
+    _, tools = evals.plan_case(REACH, evals.settings())
+    planner_agent.recheck(plan_tools(tools))
+    assert store.latest_plan(tools.app, site_id=1) is None

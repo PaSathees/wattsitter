@@ -125,7 +125,20 @@ def run_due(
         _safely(app, site_id, now, "prune", lambda: prune_pass(app, cfg, site_id=site_id,
                                                               now=now))  # fmt: skip
         store.set_last_run(app, site_id=site_id, job="learn", at=now)
+    _recheck(app, energy, cfg, site_id, now)
     return events, looked, sent
+
+
+def _recheck(app: Connection, energy: Connection, cfg: Config, site_id: int, now: datetime
+             ) -> None:  # fmt: skip
+    """Once each local day: check this week's open plan changes again (FM-15). The replay
+    ends at the last midnight, so the first pass of a day has all there is."""
+    if not _new_day(app, site_id, "recheck", now, cfg.tz):
+        return
+    tools = planner_agent.PlanTools(agent_tools.Tools(app, energy, cfg, site_id, now),
+                                    planner_agent.week_start(now, tz=cfg.tz))  # fmt: skip
+    _safely(app, site_id, now, "recheck", lambda: planner_agent.recheck(tools))
+    store.set_last_run(app, site_id=site_id, job="recheck", at=now)
 
 
 def _safely[T](app: Connection, site_id: int, now: datetime, job: str, run: Callable[[], T]
@@ -146,9 +159,14 @@ def _broken(app: Connection, site_id: int, now: datetime, action: str, err: Exce
 
 def _summary_due(app: Connection, site_id: int, now: datetime, tz: str) -> bool:
     """After 21:00, once a day."""
-    local, last = now.astimezone(ZoneInfo(tz)), store.last_run(app, site_id=site_id, job="summary")
-    sent_today = last is not None and last.astimezone(ZoneInfo(tz)).date() == local.date()
-    return local.time() >= SUMMARY_AT and not sent_today
+    late = now.astimezone(ZoneInfo(tz)).time() >= SUMMARY_AT
+    return late and _new_day(app, site_id, "summary", now, tz)
+
+
+def _new_day(app: Connection, site_id: int, job: str, now: datetime, tz: str) -> bool:
+    """The job has not run yet on this local day."""
+    last, zone = store.last_run(app, site_id=site_id, job=job), ZoneInfo(tz)
+    return last is None or last.astimezone(zone).date() != now.astimezone(zone).date()
 
 
 def _plan_due(app: Connection, site_id: int, now: datetime, tz: str) -> bool:

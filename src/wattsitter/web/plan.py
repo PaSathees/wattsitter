@@ -20,7 +20,9 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from wattsitter import actuator, config, goal, notify, planner, store
+from wattsitter import actuator, config, goal, notify, planner, readings, store
+from wattsitter.agents import planner as planner_agent
+from wattsitter.agents.tools import Tools
 from wattsitter.checks import nothing_new
 from wattsitter.web import fmt
 from wattsitter.web.deps import (
@@ -315,7 +317,8 @@ def allow(request: Request, item_id: int, tok: Tok, key: Secret, now: Now, data:
 @router.post("/plan/{item_id}/{does}")
 def decide(request: Request, item_id: int, does: str, tok: Tok, cfg: Cfg, key: Secret,
            now: Now, data: Db, connect: Connect) -> RedirectResponse:  # fmt: skip
-    """Do it, Done or Not now on one item. An item already closed is left as it is. Only a
+    """Do it, Done or Not now on one item. An item already closed is left as it is. Do it
+    checks the change on the latest days first, and stops if it would now get in the way. Only a
     change that went through closes it: one recorded in watch-only mode, refused or failed
     stays open, to do for real later."""
     require(key, tok, "plan", item_id, does)
@@ -341,11 +344,32 @@ def decide(request: Request, item_id: int, does: str, tok: Tok, cfg: Cfg, key: S
         plug = store.plug_of(db, site_id=site, mac=item.plug_mac)
         if plug is None or plug not in cfg.plugs:
             return _back(request, "Not sent: that plug is not in config.toml any more.", key)
+        if (late := _in_the_way(db, cfg, site, item_id, now)) is not None:
+            return _back(request, late, key)
         text = actuator.apply(db, cfg, site_id=site, plug=plug, change=planner.Change(**change),
                                   why=f"plan:{item_id}", now=now, connect=connect)  # fmt: skip
         if text.startswith("Done"):
             store.decide_item(db, item_id=item_id, status="done", now=now)
     return _back(request, text, key)
+
+
+def _in_the_way(db: Connection, cfg: config.Config, site: int, item_id: int, now: datetime
+                ) -> str | None:  # fmt: skip
+    """Check the plan again before a tap acts on it (FM-15): why this change is not sent any
+    more, or None when it is still free to do. With no readings yet, the plan stands."""
+    if not cfg.energy_db.exists():
+        return None
+    energy = readings.connect(cfg.energy_db)
+    try:
+        week = planner_agent.week_start(now, tz=cfg.tz)
+        tools = planner_agent.PlanTools(Tools(db, energy, cfg, site, now), week)
+        r = planner_agent.recheck(tools).get(item_id)
+    finally:
+        energy.close()
+    if r is None or planner.ready(r):
+        return None
+    return (f"Not sent: it was in use then on {r.used_days} of the last {r.seen_days} days."
+            " Talk it over first.")  # fmt: skip
 
 
 def _undoable(db: Connection, site: int, now: datetime

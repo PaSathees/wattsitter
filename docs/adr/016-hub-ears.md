@@ -35,7 +35,7 @@ Option 3, with [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 1.2.1
 - **Silence gives no words.** Whisper makes words up for silence, so a filter drops the silent parts first.
 - **Its own container**, like the voice (ADR-015): its own network, its port on the hub's 127.0.0.1 only, no folder, no key, read-only. It opens files from outside, so whatever a bad one breaks stays there.
 - **Nothing is kept.** The clip lives in memory while it is heard. `POST /hear` is behind the login, needs its own token, and stops reading at 4 MB. Only the first 60 seconds are heard.
-- **The page records, the hub writes** (`record.js`). Tap to talk, tap to stop, and the words land in the box to check. The mic is on only between the two taps, and goes off when you lock the phone or leave the page. It stops by itself after 59 seconds. When no words come, a note says why.
+- **The page records, the hub writes** (`record.js`). Tap to talk, tap to stop, and the words land in the box to check. The mic is on only between the two taps, and goes off when you lock the phone or leave the page. It stops by itself after 59 seconds. From the tap until it records, the page says "Starting the mic". When no words come, a note says why.
 - **A home without ears keeps the browser's own speech to text.** With ears, that is never started: it can leave the mic muted for a recording after it.
 - **Pinned to the byte**, like the voice: the base image, every package and the model, with checksums.
 - **No reports.** ONNX Runtime, which finds the silence, sends usage reports to Microsoft unless told not to. `ORT_DISABLE_TELEMETRY=1` turns this off, and CI checks for connections to the outside after use.

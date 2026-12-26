@@ -6,6 +6,7 @@
 <footer class="msgbar">
   <p class="sr" id="told" role="status"></p>
   <p class="listening-note" id="heard" hidden><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Listening. Pauses are fine. Tap stop when done.</p>
+  <p class="listening-note reading" id="reading" hidden><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="words"></span><button type="button" class="btn btn-quiet" aria-label="Stop reading">Stop</button></p>
   <form hx-post="{{ base }}/say" hx-target="#chat" hx-swap="beforeend"{% if voice %} data-voice="{{ voice }}"{% endif %}{% if ears %} data-ears="{{ ears }}"{% endif %}>
     <input type="hidden" name="tok" value="{{ tok }}">
     <button type="button" class="round" id="speak" aria-pressed="false" aria-label="Read replies aloud" hidden>

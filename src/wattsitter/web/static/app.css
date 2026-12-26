@@ -631,6 +631,10 @@ footer.msgbar { flex: none; }  /* never stretched: Home's .say is another thing 
 .pending:has([sse-swap="text"]:not(:empty)) .live-steps li:last-child::before { animation: none;
   border: 0; background: var(--green); }  /* its words are coming: every step is done */
 .listening-note { display: flex; align-items: center; gap: 8px; }
+.listening-note.reading { color: var(--green); }
+.listening-note.reading.writing { color: var(--ink-muted); }
+.listening-note.writing .wave { display: none; }  /* the bars move only while there is sound */
+.reading .btn { margin: 0 0 0 auto; }
 .wave { display: inline-flex; align-items: center; gap: 3px; height: 16px; }
 .wave i { display: block; flex: none; width: 3px; height: 100%; border-radius: 2px;
   background: currentColor; animation: ws-wave 0.9s ease-in-out infinite; }

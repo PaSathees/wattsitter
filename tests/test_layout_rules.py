@@ -406,7 +406,7 @@ def test_a_mic_that_fails_says_why_and_tries_british_english_once():
         assert f'"{code}": "' in CHAT_JS, code
     assert re.search(r"let lang = \(navigator\.languages", CHAT_JS)
     oops = re.search(r"const oops = \(why\) => \{.*?\n  \};", CHAT_JS, re.S)
-    assert oops and "tell(why)" in oops.group() and "note.hidden = false" in oops.group()
+    assert oops and "tell(why)" in oops.group() and "showNote()" in oops.group()
     assert "Could not use the mic. Type instead." not in CHAT_JS  # cut off at 320 px
 
 

@@ -152,7 +152,33 @@ def test_a_recorder_that_never_starts_says_so_and_lets_go_of_the_mic():
         const p = open({ stall: true }); await p.tap(); const a = p.state(); await p.wait(5000);
         return [a, p.state()];""")
     assert not before["red"]  # it must not say "Listening" when it is not
+    assert before["note"] == "Starting the mic." and before["calm"]
     assert "No mic found" in after["note"] and after["live"] == 0 and after["sent"] == 0
+
+
+@needs_node
+def test_from_the_tap_until_it_records_the_page_says_the_mic_is_starting():
+    """Nothing showed until it recorded, so the first words could be said too early."""
+    tapped, on = run("""
+        const p = open(); p.mic.fire("click"); const a = p.state(); await p.wait(0);
+        return [a, p.state()];""")
+    assert tapped["note"] == "Starting the mic." and tapped["calm"] and not tapped["red"]
+    assert on["note"] == "Listening." and on["red"] and not on["calm"]
+
+
+@needs_node
+def test_the_mics_line_never_covers_the_newest_message():
+    """The line above the box takes room from the chat, whatever it says."""
+    assert (
+        run("""
+        const seen = async (opts) => {
+          const p = open(opts); p.main.scrollHeight = 900; const at = [];
+          const look = () => { at.push(p.main.scrollTop); p.main.scrollTop = 0; };
+          p.mic.fire("click"); look(); await p.wait(0); look(); return at;
+        };
+        return [await seen({}), await seen({ allow: "NotAllowedError" })];""")
+        == [[900, 900]] * 2
+    )
 
 
 @needs_node

@@ -27,6 +27,7 @@ Option 3, with [Piper](https://github.com/OHF-Voice/piper1-gpl) (version 1.9.1) 
 - **One audio player, woken by the first tap.** An iPhone plays sound only after a tap. The first tap on the page plays a moment of silence through the one player; every reply then plays through that same player.
 - **The phone's voice as the fallback.** If the hub's voice is off, fails, or takes over 6 seconds for a piece, the phone's own voice reads the rest, and the speaker button's tip says so. The hub gives up after 5 seconds, so the page hears "not now" first. `WATTSITTER_VOICE=` (empty) in `.env` turns the hub's voice off.
 - **One copy of the page's code.** A tap on a boosted form redraws the page, and htmx runs `chat.js` again. The copy before stops itself (its player, the pieces being made, its page-wide listeners), so a reply never plays twice.
+- **The page shows it.** The line above the message box says "Getting the voice ready", then "Speaking", with a Stop for that one reading. It shows only what is so: nothing while a call holds the voice, or while a phone that had no tap yet stays silent.
 - **Long lines are cut to fit.** A piece over 300 characters is cut at a comma, else a space, so the hub takes every piece and a reply keeps one voice.
 
 ## Consequences

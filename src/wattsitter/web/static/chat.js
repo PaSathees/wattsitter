@@ -227,13 +227,37 @@
   };
   const pieces = (text) => (text.match(/[^\n]+?(?:[.!?](?=\s|$)|$)/gm) || [])
     .map((p) => p.trim()).filter(Boolean).flatMap(short);
+  // The line above the box while a reply is read aloud: the voice is on its way, or it
+  // speaks. Stop ends this one reading; the speaker button turns read aloud off.
+  const reading = document.getElementById("reading");
+  const halt = reading && reading.querySelector("button");
+  const sign = (words) => {  // READY, SPEAKING, or "" for none
+    if (!reading) return;
+    if (!words && document.activeElement === halt) speak.focus();  // Stop goes: not nowhere
+    if (words) reading.querySelector(".words").textContent = words;
+    reading.classList.toggle("writing", words === READY);  // grey, and no bars yet
+    reading.hidden = !words;
+    if (follow) toEnd();  // the line takes room from the chat
+  };
+  const READY = "Getting the voice ready.";
+  const SPEAKING = "Speaking.";
+  const GAP_MS = 400;  // a wait between two pieces shorter than this shows nothing
+  let run = 0;  // the reading now: a hush, or a new reply, ends the one before
+  let lines = [];  // held here: Chrome can drop a line nobody holds, and its end with it
   const phone = (parts) => {  // the phone's own voice
+    sign("");  // until it speaks: an iPhone with no tap yet stays silent
     if (!voice) return;
-    for (const part of parts) {
+    const mine = run;
+    const now = (words) => () => { if (mine === run) sign(words); };
+    lines = parts.map((part) => {
       const u = new SpeechSynthesisUtterance(part);
       if (best) { u.voice = best; u.lang = best.lang; }
-      voice.speak(u);
-    }
+      u.onstart = now(SPEAKING);
+      return u;
+    });
+    lines.at(-1).onend = now("");
+    lines.at(-1).onerror = now("");
+    lines.forEach((u) => voice.speak(u));
   };
   const toPhone = (parts) => {  // the hub's voice failed: the phone's reads on, and says so
     if (speak) speak.title = "Reading in this phone's voice: the hub's voice did not answer";
@@ -251,10 +275,13 @@
     got.catch(() => {});  // fetched ahead, then hushed: no error left unheard
     return got;
   };
-  let run = 0;  // the reading now: a hush, or a new reply, ends the one before
   let stopped = null;  // ends the wait for the piece playing now
-  const ended = () => new Promise((ok, no) => {
+  const ended = (mine) => new Promise((ok, no) => {
     stopped = ok;
+    // A call pauses it, and the phone's own controls can play it on. It also says "pause"
+    // at its end, and late, after a hush.
+    player.onpause = () => { if (mine === run && !player.ended) sign(""); };
+    player.onplay = () => { if (mine === run) sign(SPEAKING); };
     player.onended = ok;
     player.onerror = no;
   });
@@ -262,7 +289,9 @@
     let next = fetchPiece(parts[0]);
     for (let i = 0; i < parts.length; i += 1) {
       let audio;
+      const slow = setTimeout(() => { if (mine === run) sign(READY); }, GAP_MS);
       try { audio = await next; } catch (_) { if (mine === run) toPhone(parts.slice(i)); return; }
+      finally { clearTimeout(slow); }
       if (mine !== run) return;
       if (i + 1 < parts.length) next = fetchPiece(parts[i + 1]);
       const url = URL.createObjectURL(audio);
@@ -270,7 +299,8 @@
         player.src = url;
         await player.play();
         if (speak) speak.removeAttribute("title");  // the hub's voice is back
-        await ended();
+        if (mine === run) sign(SPEAKING);
+        await ended(mine);
       } catch (_) {
         if (mine === run) toPhone(parts.slice(i));  // it would not play: the phone reads on
         return;
@@ -279,9 +309,11 @@
       }
       if (mine !== run) return;
     }
+    sign("");
   };
   const hush = () => {  // stop whatever is being read, in either voice
     run += 1;
+    sign("");
     making.forEach((c) => c.abort());
     if (player) player.pause();
     if (stopped) stopped();
@@ -293,7 +325,7 @@
     hush();
     const parts = pieces(text);
     if (!parts.length) return;
-    if (player) fromHub(parts, run); else phone(parts);
+    if (player) { sign(READY); fromHub(parts, run); } else phone(parts);
   };
   const show = () => { speak.setAttribute("aria-pressed", String(on)); };
   if ((voice || player) && speak) {
@@ -311,6 +343,10 @@
       try { localStorage.setItem("wattsitter-speak", on ? "1" : "0"); } catch (_) {}
       if (on) say("Replies will be read aloud."); else hush();
     });
+    if (halt) {
+      halt.addEventListener("mousedown", (e) => e.preventDefault());  // the box keeps the focus
+      halt.addEventListener("click", hush);
+    }
     form.addEventListener("submit", () => { wake(); hush(); });  // a new question
     document.body.addEventListener("htmx:load", (e) => {  // a finished reply arrived
       if (!form.isConnected) { retire(); return; }  // this page is gone, with no chat now
@@ -374,11 +410,21 @@
     OldPage: "This page is too old to use the mic. Load the page again.",
   });
   const LISTENING = note.innerHTML;
+  const showNote = () => {
+    note.hidden = false;
+    if (follow) toEnd();  // the line takes room from the chat
+  };
+  const busy = (words) => {  // grey: the owner waits. Red is for listening and a failure
+    note.textContent = words;
+    note.classList.add("writing");
+    showNote();
+  };
   const listening = () => {
     mic.classList.add("listening");
     mic.setAttribute("aria-label", "Stop listening");
+    note.classList.remove("writing");
     note.innerHTML = LISTENING;
-    note.hidden = false;
+    showNote();
   };
   const stop = () => {
     const e = ear;
@@ -427,7 +473,7 @@
   const oops = (why) => {  // the mic failed: say why, where it stays until the next try
     stop();
     note.textContent = why;
-    note.hidden = false;
+    showNote();
     tell(why);
   };
   const pause = () => {  // the browser stopped listening on its own
@@ -441,12 +487,7 @@
       return;
     }
     stop();
-    if (what === "writing") {
-      note.textContent = "Writing down what you said.";
-      note.classList.add("writing");
-      note.hidden = false;
-      return;
-    }
+    if (what === "writing") { busy("Writing down what you said."); return; }
     box.value = join(box.value, more).slice(0, box.maxLength);
     fit();
     tell(`In the box: ${more}`);
@@ -462,7 +503,12 @@
     if (ear) { stop(); return; }
     hush();  // or the mic hears the reply being read
     box.placeholder = HINT;
-    if (clip) { stop(); clip.start(); return; }  // "Listening" shows once it records
+    if (clip) {  // "Listening" shows once it records: a phone takes a moment to open the mic
+      stop();
+      busy("Starting the mic.");
+      clip.start();
+      return;
+    }
     before = box.value;
     again = false;
     listening();

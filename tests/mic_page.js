@@ -1,5 +1,6 @@
-// A page just real enough to run the app's own mic scripts in Node: the message bar, a
-// microphone, the hub's /hear and a clock the test moves. test_mic.py runs it:
+// A page just real enough to run the app's own chat scripts in Node: the message bar, a
+// microphone, the hub's /hear and /voice, a player, the phone's own voice, and a clock the
+// test moves. test_mic.py and test_read_aloud.py run it:
 //   node mic_page.js <static folder> <what the test does>
 const fs = require("fs");
 const path = require("path");
@@ -46,10 +47,12 @@ const flush = async () => { for (let i = 0; i < 5; i += 1) await new Promise(set
 
 // ears: the hub writes the words. hear: its answer, {status, text}; "slow" never comes.
 // allow: "yes", or the name of the error the browser gives. stall: the recorder never
-// starts. bytes: the clip's size. listen: the browser has its own speech to text.
+// starts. bytes: the clip's size. listen: the browser has its own speech to text. voice: the
+// hub reads aloud; each piece waits until the test gives it, give(), or fails it, give(false).
 const open = ({ ears = "tok", hear = { status: 200, text: "Is the fan on?" }, allow = "yes",
-                stall = false, bytes = 9, listen = false } = {}) => {
-  const got = { sent: [], said: [], cancelled: 0, live: 0, asked: 0, browser: 0 };  // what the test looks at
+                stall = false, bytes = 9, listen = false, voice = false } = {}) => {
+  const got = { sent: [], said: [], cancelled: 0, live: 0, asked: 0, browser: 0,
+                lines: [], pieces: [] };  // what the test looks at
   let now = 0;
   let timers = [];
   const setTimer = (run, ms = 0) => { timers.push({ run, at: now + ms }); return timers.at(-1); };
@@ -83,23 +86,40 @@ const open = ({ ears = "tok", hear = { status: 200, text: "Is the fan on?" }, al
       if (got.rec && got.rec.state === "recording") got.rec.stop();  // as a browser does
     } }] };
   };
-  const fetched = (url, opts) => new Promise((ok, no) => {
+  const spoken = (opts) => new Promise((ok, no) => {  // /voice: one piece of a reply
+    got.pieces.push((good = true) => ok({ ok: good, status: good ? 200 : 503, blob: async () => ({}) }));
+    opts.signal.addEventListener("abort", () => { got.cancelled += 1; no(new Error("aborted")); });
+  });
+  got.give = async (good) => { got.pieces.shift()(good); await flush(); };
+  class Player {  // it says "pause" at its end too, just before "ended", as a browser does
+    constructor() { this.paused = true; this.ended = false; got.player = this; }
+    async play() { this.paused = false; this.ended = false; if (this.onplay) this.onplay(); }
+    pause() {
+      if (this.paused) return;
+      this.paused = true;
+      queueMicrotask(() => { if (this.onpause) this.onpause(); });
+    }
+    async end() { this.ended = true; this.pause(); await flush(); this.onended(); await flush(); }
+  }
+  const fetched = (url, opts) => (url === "/voice" ? spoken(opts) : new Promise((ok, no) => {
     got.sent.push({ url, token: opts.headers["X-Tok"], size: opts.body.size, type: opts.body.type });
     opts.signal.addEventListener("abort", () => { got.cancelled += 1; no(new Error("aborted")); });
     if (hear === "slow") return;
     ok({ ok: hear.status === 200, status: hear.status, json: async () => ({ text: hear.text }) });
-  });
+  }));
   const send = new El();
   const box = new El({ placeholder: "Ask Wattsitter", maxLength: 1000, scrollHeight: 20 });
-  const form = new El({ dataset: ears ? { ears } : {}, inside: { textarea: box, "button.primary": send } });
-  const ids = { chat: new El(), speak: new El(), mic: new El({ hidden: true }), told: new El(),
+  const form = new El({ dataset: { ...(ears && { ears }), ...(voice && { voice: "v" }) }, inside: { textarea: box, "button.primary": send } });
+  const reading = new El({ hidden: true, inside: { ".words": new El(), button: new El() } });
+  const ids = { reading, chat: new El(), speak: new El(), mic: new El({ hidden: true }), told: new El(),
                 heard: new El({ hidden: true, innerHTML: "Listening." }) };
+  const main = new El({ scrollTop: 0, scrollHeight: 500, clientHeight: 500 });
   const document = new El({
     body: new El(), documentElement: new El(), hidden: false,
     getElementById: (id) => ids[id] || null,
-    querySelector: (q) => ({ main: new El(), "footer.msgbar form": form })[q] || null,
+    querySelector: (q) => ({ main, "footer.msgbar form": form })[q] || null,
   });
-  const speechSynthesis = { speak: (u) => { if (u.text.trim()) got.said.push(u.text); },
+  const speechSynthesis = { speak: (u) => { if (u.text.trim()) { got.said.push(u.text); got.lines.push(u); } },
                             cancel() {}, getVoices: () => [], addEventListener() {} };
   const window = {
     speechSynthesis,
@@ -111,6 +131,7 @@ const open = ({ ears = "tok", hear = { status: 200, text: "Is the fan on?" }, al
     window, document, navigator: { language: "en-GB", mediaDevices: { getUserMedia } },
     location: { hash: "" }, localStorage: { getItem: () => "1", setItem() {} },
     SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } }, MediaRecorder: Recorder, fetch: fetched, Blob, AbortController,
+    Audio: Player, URLSearchParams, URL: { createObjectURL: () => "blob:1", revokeObjectURL() {} },
     MutationObserver: class { observe() {} }, setTimeout: setTimer, console,
     clearTimeout: (t) => { timers = timers.filter((x) => x !== t); },
   });
@@ -118,11 +139,13 @@ const open = ({ ears = "tok", hear = { status: 200, text: "Is the fan on?" }, al
   got.load = () => { if (ears) run("record.js"); run("chat.js"); };
   got.load();
   return Object.assign(got, {
-    box, mic: ids.mic, note: ids.heard, told: ids.told, document, form, leave: () => window.wattsitterLeave(),
+    main, box, mic: ids.mic, note: ids.heard, told: ids.told, speak: ids.speak, halt: reading.inside.button, document, form, leave: () => window.wattsitterLeave(),
     reply: (text) => {  // a finished reply arrives, with read aloud on
       const elt = new El({ dataset: { say: text }, matches: (q) => q === "[data-fresh]" });
       document.body.fire("htmx:load", { detail: { elt } });
     },
+    sign: () => (reading.hidden ? "" : reading.inside[".words"].textContent),  // read aloud's
+    waves: () => !reading.hidden && !reading.classList.has("writing"),  // its bars move
     tap: async () => { ids.mic.fire("click"); await flush(); },
     submit: async () => { const went = form.fire("submit"); await flush(); return went; },
     state: () => ({ box: box.value, note: ids.heard.hidden ? "" : ids.heard.textContent,

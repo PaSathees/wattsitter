@@ -343,3 +343,18 @@ def test_learning_builds_each_plugs_usual_week_every_day(app, tmp_path):  # FR-0
     jobs.learn_pass(app, desk_energy(tmp_path), CFG, site_id=1, now=END)
     week = {p.hour: p.median_w for p in store.load_profile(app, mac="AA")}
     assert len(week) == 168 and week[0 * 24 + 20] == 30.0  # Monday 20:00: in use at the desk
+
+
+# the plan checked again (FM-15)
+
+
+def test_the_open_plan_is_checked_again_once_each_local_day(app, tmp_path, monkeypatch):
+    """The replay ends at the last midnight, so once a day is as new as it gets; the first
+    pass after an update does it too."""
+    seen = []
+    monkeypatch.setattr(jobs.planner_agent, "recheck", lambda t: seen.append(t.base.now))
+    db, cfg = energy(tmp_path, lambda t: 1.0), replace(CFG, plugs={})
+    late = MONDAY + timedelta(hours=23, minutes=50)
+    for now in (NOW, NOW + timedelta(minutes=10), late, late + timedelta(minutes=20)):
+        jobs.run_due(app, db, cfg, site_id=1, now=now)
+    assert seen == [NOW, late + timedelta(minutes=20)]

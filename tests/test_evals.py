@@ -73,7 +73,7 @@ def ask_reply(said, messages):
     if "Set up" in said:  # the setup helper takes it from here
         printer = {"device": "3D printer"}
         return [{"type": "tool_use", "id": "h1", "name": "setup", "input": printer}]
-    if "talk over" in said:  # the plan helper, on the TV's change (item 2)
+    if "talk over" in said or "Why should" in said:  # the plan helper, on the TV's change
         return [{"type": "tool_use", "id": "h1", "name": "plan_talk", "input": {"item": 2}}]
     if "3D printer off" in said:
         return [{"type": "text", "text": "It must always run, so I will not switch it off."}]
@@ -120,7 +120,8 @@ def review_reply(said):
     else:
         text = {"weekends": "Shall I leave it as it is?", "cut": "Late TV on 3 of 14 days.",
                 "saves the most": "The 3D printer: about 3.55 kWh.",
-                "talk over": "It idles late, so it goes off at 23:30."}  # fmt: skip
+                "talk over": "It idles late, so it goes off at 23:30.",
+                "Why should": "It idles late, but 3 of 14 days it was in use."}  # fmt: skip
         return [{"type": "text", "text": next(v for k, v in text.items() if k in said)}]
     return [{"type": "tool_use", "id": "r1", "name": "propose", "input": args}]
 
@@ -159,7 +160,7 @@ def test_the_groups_hold_every_case_once():
 @pytest.fixture
 def light(monkeypatch):
     """Only the housemate's cases: enough to test recording, replay and the CLI, at a
-    fraction of the cost of all 22."""
+    fraction of the cost of all 23."""
     for g in ("PLANS", "ASKS", "REVIEWS"):
         monkeypatch.setattr(evals, g, ())
 
@@ -283,7 +284,7 @@ def test_the_recorded_live_steps_still_pass(group):  # free on every commit
 
 def test_every_case_is_in_a_group_and_recorded():
     every = [i for g in GROUPS.values() for i in g]
-    assert len(every) == 22 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
+    assert len(every) == 23 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
 
 
 def test_ev13_is_a_new_tv_on_real_readings():
@@ -450,3 +451,14 @@ def test_a_housemate_is_never_said(monkeypatch):
     """FM-13: "the housemate" is part of Wattsitter, never "a housemate"."""
     assert evals.A_HOUSEMATE.search("A housemate noticed it.")
     assert not evals.A_HOUSEMATE.search("The housemate noticed it.")
+
+
+def test_the_assistant_must_know_a_change_its_own_plan_proposed():
+    """EV-49: from the hub, 2026-12-26: "I haven't proposed an 8:30 pm switch-off", though
+    this week's plan did."""
+    case = next(e for e in evals.ASKS if e.id == "EV-49")
+    denied = ["I haven't proposed a 23:30 switch-off for the LG TV. Its off time is 01:00."]
+    assert not case.right(None, denied, ["recall"])
+    assert not case.right(None, [], [])
+    assert case.right(None, ["It idles late, but it was in use then on 3 of 14 days."], [])
+    assert case.right(None, ["What would you like to know?"], ["plan_talk"])

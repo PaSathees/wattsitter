@@ -1,6 +1,9 @@
 """The Plan tab: Do it, Done and Not now on each item, and putting a timer back (5b5)."""
 
+import sqlite3
 from dataclasses import replace
+from datetime import UTC, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -14,6 +17,7 @@ from wattsitter.devices.tasmota import TasmotaPlug
 from wattsitter.web import fmt
 from wattsitter.web import plan as plan_web
 
+COLOMBO = ZoneInfo("Asia/Colombo")
 MOVE = planner.Change("move_timer", slot=2, time="07:30", from_time="06:00")
 PAIR = planner.Change("add_pair", off="23:00", on="07:00", days="every_day")
 
@@ -432,3 +436,61 @@ def test_talk_on_a_change_opens_the_timeline_chat_with_it(home):
     wait = r.headers["location"]  # and it says so, not a silent loss
     assert wait.startswith("/timeline?said=Wait%20for%20the%20reply") and "#" not in wait
     assert "Wait for the reply first, then talk it over." in c.get(wait).text
+
+
+def used_early(path, w):
+    """energy.db with Desk 2 at `w` watts from 06:00 to 07:30 (local) on each of 14 days, 2 W
+    at other times."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as e:
+        e.execute("CREATE TABLE readings (ts_utc, plug, power_w, error, PRIMARY KEY"
+                  " (ts_utc, plug))")  # fmt: skip
+        first = NOW.astimezone(COLOMBO).replace(hour=0, minute=0) - timedelta(days=14)
+        times = [first + timedelta(minutes=m) for m in range(14 * 24 * 60)]
+        e.executemany("INSERT INTO readings VALUES (?, 'Plug-1', ?, NULL)", [
+            (t.astimezone(UTC).isoformat(), w if "06:00" <= f"{t:%H:%M}" < "07:30" else 2.0)
+            for t in times])  # fmt: skip
+    e.close()
+
+
+def off_at_night(db, plug):
+    """Timer 3 switches Desk 2 off at 00:30, so timer 2 is what brings it back."""
+    plug.timers[3].update(Enable=1, Time="00:30", Days="1111111", Repeat=1, Action=0)
+    store.save_timers(db, site_id=1, mac="AA", now=NOW,
+                      timers=TasmotaPlug(plug.ip).timers().timers)  # fmt: skip
+
+
+def energy_path(tmp_path):
+    cfg = web.app.dependency_overrides[web.settings]()
+    path = tmp_path / "used" / "energy.db"
+    web.app.dependency_overrides[web.settings] = lambda: replace(cfg, energy_db=path)
+    return path
+
+
+def test_do_it_checks_the_change_again_and_stops_if_it_would_get_in_the_way(home, tmp_path):
+    """FM-15: the plan said nobody used it then; by the tap that was not true any more."""
+    c, db, _, plug = home
+    off_at_night(db, plug)
+    used_early(energy_path(tmp_path), 60.0)
+    said = tap(c, 1, "do").text
+    assert "Not sent: it was in use then on 14 of the last 14 days. Talk it over first." in said
+    assert plug.timers[2]["Time"] == "06:00"
+    i = store.plan_item(db, site_id=1, item_id=1)
+    assert i is not None and i.status == "open" and not i.ready
+    p = page(c)
+    assert 'action="/plan/1/do"' not in p and 'action="/plan/1/not_now"' in p
+
+
+def test_do_it_still_goes_when_the_change_is_still_free(home, tmp_path):
+    c, db, _, plug = home
+    off_at_night(db, plug)
+    used_early(energy_path(tmp_path), 2.0)
+    assert "now runs at 07:30" in tap(c, 1, "do").text
+    assert plug.timers[2]["Time"] == "07:30"
+
+
+def test_do_it_goes_by_the_plan_when_there_are_no_readings_to_check(home, tmp_path):
+    c, _, _, plug = home
+    energy_path(tmp_path)  # no file there
+    assert "now runs at 07:30" in tap(c, 1, "do").text
+    assert plug.timers[2]["Time"] == "07:30"

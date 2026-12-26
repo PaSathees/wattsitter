@@ -232,6 +232,15 @@ def set_item_result(db: sqlite3.Connection, *, item_id: int, change: str, wh: in
                    (change, wh, becomes, draws, item_id))  # fmt: skip
 
 
+def set_item_check(db: sqlite3.Connection, *, item_id: int, ready: bool, saving: str, why: str,
+                   wh: int, draws: str) -> None:  # fmt: skip
+    """An open item after it was checked again: what it would do on the days seen by now."""
+    with db:
+        db.execute("UPDATE plan_items SET ready = ?, saving = ?, why = ?, wh = ?, draws = ?"
+                   " WHERE id = ? AND status = 'open'",
+                   (int(ready), saving, why, wh, draws, item_id))  # fmt: skip
+
+
 def reopen_item(db: sqlite3.Connection, *, site_id: int, item_id: int) -> bool:
     """A done item back to open, after its timer change was undone. False if not done."""
     with db:

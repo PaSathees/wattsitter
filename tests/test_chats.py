@@ -299,7 +299,8 @@ def test_an_answer_shows_what_i_used_and_keeps_it_after_a_reload(home):
     done = flat(ask(c, said("It is on."), text="Is Desk 2 on?"))
     used = ('<details class="what-used"><summary class="caption">What I used</summary>'
             '<p class="caption">the time, the goal, every device, Desk 2: its details,'
-            " Desk 2: 2 things from the last 7 days</p></details>")  # fmt: skip
+            " Desk 2: 2 things from the last 7 days,"
+            " Desk 2: 3 changes in this week&#39;s plan</p></details>")  # fmt: skip
     assert used in done and used in flat(c.get("/ask").text)
     assert used in flat(c.get("/timeline").text)
 

@@ -504,3 +504,36 @@ def save(app: Any, plan_: Plan, *, site_id: int, cfg: Config, now: datetime,
              for i in plan_.items]  # fmt: skip
     return store.add_plan(app, site_id=site_id, week=week, summary=plan_.summary, items=items,
                           now=now)  # fmt: skip
+
+
+def recheck(t: PlanTools) -> dict[int, planner.WhatIf]:
+    """Replay the newest plan's open timer changes on the last 14 days again (FM-15), and keep
+    what that says now: the plan is made on Sunday, and by Wednesday the home may have used a
+    device in the time a change would switch it off. Such an item is then only to talk over.
+
+    No model call. The Planner's reason stays while it is still true: the change is as ready
+    as it was, and every number in the reason is in the new words. An item that cannot be
+    replayed (an action, no readings, a timer changed by hand since) is left as it is.
+    Returns each replay, by item."""
+    b, found = t.base, {}
+    if (latest := store.latest_plan(b.app, site_id=b.site_id)) is None:
+        return found
+    for i in store.plan_items(b.app, plan_id=latest[0]):
+        raw = json.loads(i.change)
+        plug = store.plug_of(b.app, site_id=b.site_id, mac=i.plug_mac)
+        if i.status != "open" or raw["kind"] not in planner.KINDS or plug not in b.cfg.plugs:
+            continue
+        change = planner.Change(**raw)
+        timers = {x.slot: x.time for x in store.load_timers(b.app, mac=i.plug_mac) if x.enable}
+        if change.slot is not None and timers.get(change.slot) != change.from_time:
+            continue
+        r = t.result(plug, i.plug_mac, change)
+        if not r.seen_days:
+            continue
+        ready, saving, draws = planner.ready(r), r.text(), r.draws()
+        true = ready == i.ready and not made_up(i.why, f"{i.was} {i.becomes} {saving} {draws}")
+        store.set_item_check(b.app, item_id=i.id, ready=ready, saving=saving,
+                             why=i.why if true else "" if draws else saving,
+                             wh=round(r.net_kwh * 1000), draws=draws)  # fmt: skip
+        found[i.id] = r
+    return found

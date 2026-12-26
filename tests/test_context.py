@@ -109,7 +109,8 @@ def test_the_pack_adds_the_focus_devices_card_and_its_last_7_days(house_):
     assert f"Sat 14 Nov 09:30 · LG TV · Housemate noted: {evals.TIMER_MISS}" in p.text
     assert 'The owner opened this chat about LG TV: "it" and "this" mean LG TV.' in p.text
     assert p.used == ("the time", "the goal", "every device", "LG TV: its details",
-                      "LG TV: 1 thing from the last 7 days")  # fmt: skip
+                      "LG TV: 1 thing from the last 7 days",
+                      "LG TV: 1 change in this week's plan")  # fmt: skip
 
 
 def test_the_pack_keeps_only_the_newest_lines(house_):
@@ -131,3 +132,37 @@ def test_the_pack_stays_under_its_cap(house_):
     p = context.pack(t, ["LG TV", "PeoTV box"])
     assert len(p.text) <= context.PACK_MAX
     assert "About PeoTV box:" in p.text  # a long card does not push the other device out
+
+
+def test_the_pack_has_the_focus_devices_open_changes_in_this_weeks_plan(house_):
+    """FM-16: asked why the plan would switch the PeoTV box off earlier, the Assistant said
+    it had proposed no such thing. The plan was only behind a tool it did not call."""
+    _, t = house_
+    p = context.pack(t, ["LG TV"])
+    assert ("\nIn this week's plan, item 2: Off at 01:00, every day to Off at 23:30, every day."
+            " It idles late. Saves about 0.06 kWh. In use in the new off time on 3 of 14 days."
+            " Only to talk over.\n") in p.text  # fmt: skip
+    assert "item 1:" not in p.text  # another device's
+    assert "LG TV: 1 change in this week's plan" in p.used
+    box = context.pack(t, ["PeoTV box"]).text
+    assert "item 1: On at 06:00, every day to On at 09:30, every day." in box
+    assert "Ready for the owner's Do it." in box
+    assert (
+        f"item 3: {evals.planner_agent.ACTION}. It idles." in context.pack(t, ["3D printer"]).text
+    )
+
+
+def test_a_decided_change_leaves_the_pack(house_):
+    _, t = house_
+    store.decide_item(t.base.app, item_id=2, status="not_now", now=evals.SUNDAY)
+    p = context.pack(t, ["LG TV"])
+    assert "In this week's plan" not in p.text and not any("change" in u for u in p.used)
+
+
+def test_a_long_history_never_pushes_the_plan_out_of_the_pack(house_):
+    _, t = house_
+    for h in range(context.LINES):
+        store.add_notice(t.base.app, site_id=1, at=evals.SUNDAY - timedelta(hours=h + 1),
+                         kind="note", agent="housemate", ref=f"audit:{h + 10}",
+                         text="n" * 600, mac=evals.TV[1])  # fmt: skip
+    assert "In this week's plan, item 2:" in context.pack(t, ["LG TV"]).text

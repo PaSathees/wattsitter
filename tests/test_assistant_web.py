@@ -82,11 +82,24 @@ def test_a_timer_change_goes_through_the_actuator(home):
 
 def test_a_switch_off_has_its_undo_in_the_inbox(home):
     c, db, _, plug = home
-    draft(db, assistant.Draft("switch_off", "Plug-1", "Desk 2", "Switch Desk 2 off now"))
+    draft(db, assistant.Draft("switch_off", "Plug-1", "Desk 2", "Switch Desk 2 off now",
+                              watts=plug.power_w))  # fmt: skip
     assert ">Switch off</button>" in c.get("/ask").text
     r = tap(c)
     assert "Done: Desk 2 is off. Switch it back on from the inbox for a day." in r.text
     assert not plug.relay_on and "Switch back on" in c.get("/insights").text
+
+
+def test_a_switch_off_warns_when_the_device_came_into_use_since(home):
+    c, db, _, plug = home
+    draft(db, assistant.Draft("switch_off", "Plug-1", "Desk 2", "Switch Desk 2 off now", watts=2.0))
+    assert "someone may be using it" not in c.get("/ask").text
+    plug.power_w = 16.0
+    r = tap(c)
+    assert "It draws about 16 W now, so someone may be using it." in r.text
+    assert ">Switch off anyway</button>" in r.text and plug.relay_on
+    assert ">Switch off anyway</button>" in c.get("/ask").text  # after a reload too
+    assert "Done: Desk 2 is off." in tap(c).text and not plug.relay_on
 
 
 def test_a_refused_switch_off_says_why(home):

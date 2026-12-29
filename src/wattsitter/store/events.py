@@ -247,11 +247,12 @@ def audit_since(
     return [json.loads(d) for (d,) in rows]
 
 
-def audited(db: sqlite3.Connection, *, action: str, ref: str) -> bool:
-    """Is there an audit row of this action about this ref? (Why a question closed: a
-    question's ref holds its id, so it names one site's row.)"""
-    sql = "SELECT 1 FROM audit WHERE action = ? AND ref = ? LIMIT 1"
-    return db.execute(sql, (action, ref)).fetchone() is not None
+def audited(db: sqlite3.Connection, *, action: str, ref: str) -> dict[str, str] | None:
+    """The detail of the audit row of this action about this ref; None if there is none.
+    (Why a question closed: a question's ref holds its id, so it names one site's row.)"""
+    sql = "SELECT detail FROM audit WHERE action = ? AND ref = ? LIMIT 1"
+    row = db.execute(sql, (action, ref)).fetchone()
+    return None if row is None else json.loads(row[0])
 
 
 def notes_since(

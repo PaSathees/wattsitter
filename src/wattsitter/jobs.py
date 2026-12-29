@@ -4,6 +4,7 @@ A job that breaks never stops the jobs after it (FR-37): an AI outage must not s
 timer check, learning or the heartbeat.
 """
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
@@ -49,6 +50,7 @@ LOOKED = ("left_on", "unusual_use", "automation_drift", "override", "change_poin
 # (offline, lost contact, logger stopped, timers changed) are notices: no AI needed
 PATTERN = timedelta(days=7)  # a timer's drift is asked about once a week, if it repeats
 QUESTION_LIFE = timedelta(hours=12)  # an unanswered question expires this long after it is due
+FRESH = timedelta(hours=1)  # after this, what a device drew when asked about says nothing of now
 REMIND = timedelta(hours=2)  # "remind me later"
 PLAN_RETRY = timedelta(hours=6)  # a Planner run that did not finish is tried again after this
 PLAN_TRIES = 3  # runs for one week's plan at most, paid or not
@@ -352,13 +354,22 @@ def _ask(
     app: Connection, energy: Connection, cfg: Config, site_id: int,
     signal: tuple[int, Event, str, str], device: config.Device, d: Decision, now: datetime,
 ) -> tuple[Decision | None, str, int | None]:  # fmt: skip
-    """Where a question goes: (the decision kept, why, the question's id). The night rule
-    may hold it for the morning; the day's limits turn it into a note. None: another run
-    asked about it first."""
+    """Where a question goes: (the decision kept, why, the question's id). A draw too small
+    to ask about makes it a note, by day as in the morning (send_pass). The night rule may
+    hold it for the morning; the day's limits turn it into a note. None: another run asked
+    about it first."""
     eid, e, plug, mac = signal
-    local = now.astimezone(ZoneInfo(cfg.tz))
+    local, watts = now.astimezone(ZoneInfo(cfg.tz)), _watts(energy, plug, e, now)
+    with trace.step("check", "worth asking") as s:
+        small = ""
+        if too_small(watts, device):
+            small = f"too small: {device.name} draws {watts:.0f} W, under {device.policy.on_w:g} W"
+        s.blocked(small)
+    if small:
+        trace.outcome("too small to ask")
+        return Decision("note", as_note(d.text)), small, None
     with trace.step("check", "night rule") as s:
-        due = owner.send_at(local, _watts(energy, plug, e, now),
+        due = owner.send_at(local, watts,
                             night_wake_w=device.policy.night_wake_w,
                             hours=prefs.quiet_hours(app, site_id=site_id))  # fmt: skip
         s.done("reaches you now" if due == local else f"waits until {due:%a %H:%M}")
@@ -367,7 +378,7 @@ def _ask(
         s.blocked(held)
     if held:
         trace.outcome("held by daily limit")
-        return Decision("note", d.text), held, None  # nothing is lost: it is in the summary
+        return Decision("note", as_note(d.text)), held, None  # not lost: it is in the summary
     qid = store.add_question(app, site_id=site_id, event_id=eid, mac=mac, decision=d,
                              send_at=due, now=now)  # fmt: skip
     if qid is None:
@@ -378,6 +389,19 @@ def _ask(
     if due != local:
         trace.outcome("held by night rule")
     return d, why, qid
+
+
+def too_small(watts: float, device: config.Device) -> bool:
+    """Too little to ask the owner about: under the watts at which the plug counts as on.
+    One rule for a new question and for the night's, checked again in the morning."""
+    return watts < device.policy.on_w
+
+
+def as_note(text: str) -> str:
+    """A question's words as a note: a note has no buttons, so its asking sentences go. All
+    of it stays if there is nothing else."""
+    said = [x for x in re.split(r"(?<=[.!?])\s+", text.strip()) if not x.endswith("?")]
+    return " ".join(said) or text
 
 
 def _skip(
@@ -409,14 +433,8 @@ def _skip(
 
 def _watts(energy: Connection, plug: str, e: Event, now: datetime) -> float:
     """What the device draws now: its last reading in the last 5 minutes, else the signal's."""
-    w = _now_w(energy, plug, now)
+    w = readings.now_w(energy, plug=plug, now=now)
     return float(e.facts.get("peak_w", 0.0)) if w is None else w
-
-
-def _now_w(energy: Connection, plug: str, now: datetime) -> float | None:
-    """Its last reading in the last 5 minutes; None if there is none."""
-    recent = readings.power(energy, plug=plug, start=now - agent_tools.NOW_WINDOW, end=now)
-    return recent[-1][1] if recent else None
 
 
 def send_pass(
@@ -441,8 +459,8 @@ def send_pass(
             out.append((notify.single(q, device.name, hub=sender.base_url, secret=sender.secret,
                                       click=link([q.id])), [q.id]))  # fmt: skip
             continue
-        w = _now_w(energy, plug, now)
-        if w is not None and w < device.policy.on_w:
+        w = readings.now_w(energy, plug=plug, now=now)
+        if w is not None and too_small(w, device):
             store.close_question(app, question_id=q.id)
             store.add_audit(app, site_id=site_id, at=now, actor="code", action="off_by_morning",
                             ref=f"question:{q.id}", detail={"watts": f"{w:g}"})  # fmt: skip
@@ -640,11 +658,12 @@ def _held(
 
 
 def answer(app: Connection, cfg: Config, *, site_id: int, question_id: int, choice: int,
-           now: datetime) -> str:  # fmt: skip
+           now: datetime, anyway: bool = False) -> str:  # fmt: skip
     """The owner's tap on a question: do what the choice does, and say what was done.
 
     A switch off or a timer goes to the Actuator, which checks it and writes it, or records
-    it in watch-only mode.
+    it in watch-only mode. A switch off of a device in use raises InUse and leaves the
+    question open; anyway: the owner was warned and still wants it.
     """
     q = store.get_question(app, question_id=question_id)
     if q is None or q.status != "open":
@@ -652,14 +671,18 @@ def answer(app: Connection, cfg: Config, *, site_id: int, question_id: int, choi
     if not 1 <= choice <= len(q.decision.choices):
         raise LookupError(f"Question {question_id} has choices 1 to {len(q.decision.choices)}.")
     c, ref = q.decision.choices[choice - 1], f"question:{question_id}"
+    plug, e = store.plug_of(app, site_id=site_id, mac=q.plug_mac) or "", None
+    if c.does in ("save_habit", "switch_off_now"):
+        e = store.get_event(app, event_id=q.event_id)
+    if c.does == "switch_off_now" and not anyway:  # before the answer is kept
+        drew = float(e.facts.get("peak_w", 0.0)) if e and now - q.send_at <= FRESH else 0.0
+        actuator.check_in_use(app, cfg, site_id=site_id, plug=plug, asked_w=drew)
     if not store.answer_question(app, question_id=question_id, answer=choice, now=now):
         raise LookupError(f"No open question {question_id}.")  # a second tap, at the same time
     store.add_audit(app, site_id=site_id, at=now, actor="owner", action="answer", ref=ref,
                     detail={"choice": c.label, "does": c.does})  # fmt: skip
-    plug = store.plug_of(app, site_id=site_id, mac=q.plug_mac) or ""
     name, zone = config.device(cfg, plug).name, ZoneInfo(cfg.tz)
     if c.does == "save_habit":
-        e = store.get_event(app, event_id=q.event_id)
         h = owner.habit(name, (e.start if e else now).astimezone(zone))
         store.add_habit(app, site_id=site_id, mac=q.plug_mac, habit=h, now=now)
         return f"Saved: {h.text}."
@@ -676,7 +699,8 @@ def answer(app: Connection, cfg: Config, *, site_id: int, question_id: int, choi
 
 def answer_night(app: Connection, cfg: Config, *, site_id: int, night: date, does: str,
                  now: datetime) -> str:  # fmt: skip
-    """One tap for the night's questions: each open one that offers `does` gets it."""
+    """One tap for the night's questions: each open one that offers `does` gets it. A device
+    in use is left on, and its question stays open."""
     zone, done, hours = ZoneInfo(cfg.tz), [], prefs.quiet_hours(app, site_id=site_id)
     for q in store.questions(app, site_id=site_id, status="open"):
         if not (owner.held_for_morning(q, tz=cfg.tz, hours=hours)
@@ -686,6 +710,8 @@ def answer_night(app: Connection, cfg: Config, *, site_id: int, night: date, doe
         if n is not None:
             try:
                 done.append(answer(app, cfg, site_id=site_id, question_id=q.id, choice=n, now=now))
+            except actuator.InUse as err:
+                done.append(f"{err} Its question is still open.")
             except LookupError:
                 continue  # answered on its own at the same moment: the rest still go
     if not done:

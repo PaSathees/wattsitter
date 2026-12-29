@@ -9,6 +9,7 @@ from pathlib import Path
 
 QUARTER = timedelta(minutes=15)
 MAX_GAP = timedelta(minutes=5)  # a longer gap in readings restarts the count
+NOW_WINDOW = timedelta(minutes=5)  # "now" is the last reading this recent
 STANDBY_W = 1.0  # a relay on under this is standby; with no relay known, this or more is on
 
 
@@ -26,6 +27,12 @@ def power(
              ORDER BY ts_utc"""
     rows = db.execute(sql, (plug, *utc_bounds(start, end)))
     return [(datetime.fromisoformat(ts), w) for ts, w in rows]
+
+
+def now_w(db: sqlite3.Connection, *, plug: str, now: datetime) -> float | None:
+    """What the plug draws now: its last reading in NOW_WINDOW; None if there is none."""
+    recent = power(db, plug=plug, start=now - NOW_WINDOW, end=now)
+    return recent[-1][1] if recent else None
 
 
 def counter(

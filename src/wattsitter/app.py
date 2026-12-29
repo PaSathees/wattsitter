@@ -54,6 +54,8 @@ from wattsitter.web.deps import (  # noqa: F401 (re-exported: tests override the
     toast_url,
 )
 
+ANYWAY = "Switch off anyway"  # the second tap, after the warning that a device is in use
+
 config.refuse_old_names()
 app = FastAPI(title="Wattsitter", version=__version__)
 app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
@@ -96,13 +98,20 @@ def answer(request: Request, question_id: int, choice: int, tok: str, cfg: Cfg, 
     """A tap on one choice of one question."""
     if not notify.valid(key, tok, question_id, choice):
         raise HTTPException(403, "Not a button from this hub")
-    db, site = data
     try:
-        done = jobs.answer(db, cfg, site_id=site, question_id=question_id, choice=choice,
-                           now=now)  # fmt: skip
-    except LookupError as err:
-        raise HTTPException(409, err.args[0]) from None
-    return _done(request, key, done, say, _switched(db, cfg, key, site, now), _hub(cfg))
+        return _answered(request, question_id, choice, cfg, key, now, say, data)
+    except actuator.InUse as err:
+        return _warned(request, str(err), notify.anyway_url("", key, question_id, choice), say,
+                       _hub(cfg))  # fmt: skip
+
+
+@app.post("/anyway/{question_id}/{choice}/{tok}", response_class=HTMLResponse)
+def anyway(request: Request, question_id: int, choice: int, tok: str, cfg: Cfg, key: Secret,
+           now: Now, say: Say, data: Db) -> Tapped:  # fmt: skip
+    """Switch off anyway: the same answer, after the warning that the device is in use."""
+    if not notify.valid(key, tok, "anyway", question_id, choice):
+        raise HTTPException(403, "Not a button from this hub")
+    return _answered(request, question_id, choice, cfg, key, now, say, data, anyway=True)
 
 
 @app.post("/undo/{write_id}/{tok}", response_class=HTMLResponse)
@@ -140,6 +149,31 @@ def answer_night(request: Request, night: date, does: str, tok: str, cfg: Cfg, k
     except LookupError as err:
         raise HTTPException(409, err.args[0]) from None
     return _done(request, key, done, say, _switched(db, cfg, key, site, now), _hub(cfg))
+
+
+def _answered(request: Request, question_id: int, choice: int, cfg: Config, key: str,
+              now: datetime, say: Publish | None, data: tuple[Connection, int], *,
+              anyway: bool = False) -> Tapped:  # fmt: skip
+    db, site = data
+    try:
+        done = jobs.answer(db, cfg, site_id=site, question_id=question_id, choice=choice,
+                           now=now, anyway=anyway)  # fmt: skip
+    except LookupError as err:
+        raise HTTPException(409, err.args[0]) from None
+    return _done(request, key, done, say, _switched(db, cfg, key, site, now), _hub(cfg))
+
+
+def _warned(request: Request, text: str, url: str, say: Publish | None, hub: str) -> Tapped:
+    """The device is in use: say so on the page and the phone, each with a button to switch
+    it off anyway. Never a toast: that has no button."""
+    if say:
+        try:
+            say(Message("Still in use?", text, (notify.Button(ANYWAY, f"{hub}{url}"),)))
+        except NotSent:
+            pass  # the page says it, and the question is still open
+    return pages.TemplateResponse(request, "done.html", {
+        "title": "Still in use?", "page": "timeline", "lines": [text], "back": "/timeline",
+        "anyway": {"url": url, "label": ANYWAY}, "back_label": "Leave it on"})  # fmt: skip
 
 
 def _hub(cfg: Config) -> str:

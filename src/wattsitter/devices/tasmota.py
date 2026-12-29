@@ -64,6 +64,14 @@ class TasmotaPlug:
         """Is the relay on? Asking with no value only reads it."""
         return self._relay(self._cmd("Power"))
 
+    def watts(self) -> float:
+        """What the plug draws now, from its own meter."""
+        energy = self._get("Status 8", "StatusSNS").get("ENERGY")
+        watts = energy.get("Power") if isinstance(energy, dict) else None
+        if not isinstance(watts, int | float):
+            raise PlugError(f"{self.ip}: unreadable Status 8 answer: {energy!r}")
+        return float(watts)
+
     def switch(self, on: bool) -> None:
         """Switch the relay on or off. Read it back with power(): the answer here is not proof."""
         self._relay(self._cmd(f"Power {'On' if on else 'Off'}"))

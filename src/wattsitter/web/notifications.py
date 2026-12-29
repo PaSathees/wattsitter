@@ -78,9 +78,12 @@ def via(n: Notice, notes_push: bool) -> tuple[str, str]:
 
 
 def closed(db: Connection, n: Notice) -> str:
-    """Why a question closed before it reached the phone: its device was off by morning,
-    else it grew too old to ask."""
-    if store.audited(db, action="off_by_morning", ref=n.ref):
+    """Why a question closed before it reached the phone: its device was off by morning, or
+    drew too little to ask about, else it grew too old to ask."""
+    gone = store.audited(db, action="off_by_morning", ref=n.ref)
+    if gone is not None and (watts := round(float(gone["watts"]))):
+        return f"Closed: about {watts} W by morning, too little to ask about."
+    if gone is not None:
         return "Closed: off by morning, nothing to ask."
     return "Closed: too old to ask."
 

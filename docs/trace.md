@@ -43,7 +43,7 @@ Status words:
 | FR-29 | later | | |
 | FR-30 | built | test_setup.py::test_it_looks_at_the_power_then_drafts_a_card, test_setup.py::test_a_draft_keeps_the_cards_timer_reasons | |
 | FR-31 | built | test_look_pass.py::test_an_answer_needs_an_open_question_and_a_real_choice | |
-| FR-32 | built | test_actuator.py::test_a_switch_off_is_sent_read_back_and_audited, test_actuator.py::test_never_sent_to_access_none_or_a_must_run_device | |
+| FR-32 | built | test_actuator.py::test_a_switch_off_is_sent_read_back_and_audited, test_actuator.py::test_never_sent_to_access_none_or_a_must_run_device, test_actions_web.py::test_a_tap_on_a_device_in_use_warns_and_waits_for_a_second_tap | |
 | FR-33 | built | test_owner.py::test_a_that_is_normal_tap_becomes_a_habit_with_a_scope, test_look_pass.py::test_that_is_normal_saves_a_habit_and_says_its_scope | Free-text habits come from the Assistant |
 | FR-34 | built | test_signals.py::test_a_timer_that_switches_on_for_nothing_is_drift, test_signals.py::test_use_soon_after_the_timer_is_no_drift | |
 | FR-35 | built | test_signals.py::test_no_reading_for_5_minutes_means_the_logger_stopped | |

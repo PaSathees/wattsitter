@@ -11,7 +11,7 @@ import pytest
 
 from tests.desk import START, desk, night
 from tests.fake_tasmota import FakePlug
-from wattsitter import cli, config, jobs, notify, owner, signals, store, words
+from wattsitter import actuator, cli, config, jobs, notify, owner, signals, store, words
 from wattsitter.devices import tasmota
 from wattsitter.owner import Decision
 from wattsitter.policy import Policy
@@ -325,6 +325,20 @@ def test_a_switch_off_answer_is_only_recorded_in_watch_only_mode(cfg, capsys, tm
     assert run(cfg, capsys, "answer", "1", "1") == (
         0, "Recorded: switch Desk 2 off. Desk 2 is set to advice, so nothing was sent. To let me"
         " change it, set its access to write in config.toml.\n")  # fmt: skip
+
+
+def test_a_switch_off_answer_for_a_device_in_use_needs_anyway(cfg, capsys, tmp_path, monkeypatch):
+    asked(cfg, capsys, tmp_path)
+
+    def busy(*_args, **_kw):
+        raise actuator.InUse("Desk 2", 16.0)
+
+    monkeypatch.setattr(actuator, "check_in_use", busy)
+    code, out = run(cfg, capsys, "answer", "1", "1")
+    assert code == 1 and out.endswith("someone may be using it. To switch it off all the same, add"
+                                      " --anyway.\n")  # fmt: skip
+    code, out = run(cfg, capsys, "answer", "1", "1", "--anyway")
+    assert code == 0 and out.startswith("Recorded: switch Desk 2 off.")
 
 
 def test_an_answer_to_no_open_question(cfg, capsys, tmp_path):

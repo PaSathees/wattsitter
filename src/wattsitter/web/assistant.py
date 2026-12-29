@@ -10,6 +10,7 @@ question, which also shows the Housemate's own reason, written by code.
 """
 
 import threading
+from dataclasses import replace
 from datetime import datetime, timedelta
 from html import escape
 from sqlite3 import Connection
@@ -173,7 +174,8 @@ def reply(tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
 
 
 @router.post("/ask/act", response_class=HTMLResponse)
-def act(tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db, connect: Connect) -> HTMLResponse:
+def act(request: Request, tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db,
+        connect: Connect) -> HTMLResponse:  # fmt: skip
     """The owner's tap on the draft: save the habit, do the timer change, switch off, add
     to the plan; or a helper's draft: save the card, or do what plan talk drafted."""
     require(key, tok, "ask")
@@ -188,7 +190,12 @@ def act(tok: Tok, cfg: Cfg, key: Secret, now: Now, data: Db, connect: Connect) -
         elif isinstance(d, assistant.Handed):
             text = _plan_do(db, cfg, site, chat_id, d.draft, now, connect)
         else:
-            text = _do(db, cfg, site, chat_id, d, now, connect)
+            try:
+                text = _do(db, cfg, site, chat_id, d, now, connect)
+            except actuator.InUse as err:  # it came into use since: the card says so, and waits
+                d = replace(d, watts=err.watts, in_use=True)
+                store.set_draft(db, chat_id=chat_id, draft=d.to_json())
+                return pages.TemplateResponse(request, "_ask_any.html", chat_view(db, chat_id, key))
         store.set_draft(db, chat_id=chat_id, draft=None)
         store.clear_reads(db, chat_id=chat_id)  # the house may have changed: read it again
         store.add_turn(db, chat_id=chat_id, site_id=site, role="agent", text=text, now=now)
@@ -298,6 +305,8 @@ def _do(db: Connection, cfg: Config, site: int, chat_id: int, d: assistant.Draft
         except LookupError as err:
             return str(err)
     if d.action == "switch_off":
+        actuator.check_in_use(db, cfg, site_id=site, plug=d.plug, asked_w=d.watts,
+                              connect=connect)  # fmt: skip
         text = actuator.switch(db, cfg, site_id=site, plug=d.plug, on=False,
                                why=f"ask:{chat_id}", now=now, connect=connect)  # fmt: skip
         return f"{text} Switch it back on from the inbox for a day." if text.startswith(

@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import anthropic
 
 from wattsitter import (
+    actuator,
     calc,
     config,
     evals,
@@ -88,7 +89,8 @@ def main(
     if args.command == "questions":
         return show_questions(db, cfg, site_id=site_id)
     if args.command == "answer":
-        return show_answer(db, cfg, site_id=site_id, question=args.question, choice=args.choice)
+        return show_answer(db, cfg, site_id=site_id, question=args.question, choice=args.choice,
+                           anyway=args.anyway)  # fmt: skip
     if args.command == "house":
         return show_house(db, cfg, args.plug, args.set, site_id=site_id)
     if args.command == "learn":
@@ -182,6 +184,7 @@ def _parser() -> argparse.ArgumentParser:
     tap = commands.add_parser("answer", help="answer a question, as a tap on the phone would")
     tap.add_argument("question", type=int, help="the question's number")
     tap.add_argument("choice", type=int, help="the choice's number, from 1")
+    tap.add_argument("--anyway", action="store_true", help="switch off a device in use too")
     policy = commands.add_parser("policy", help="show each threshold, where it came from, and why")
     policy.add_argument("plug", nargs="?", help="a name from config.toml; none: the whole site")
     score = commands.add_parser("eval", help="score the housemate on the eval cases")
@@ -546,11 +549,15 @@ def show_questions(db: Connection, cfg: Config, *, site_id: int) -> int:
     return 0
 
 
-def show_answer(db: Connection, cfg: Config, *, site_id: int, question: int, choice: int) -> int:
+def show_answer(db: Connection, cfg: Config, *, site_id: int, question: int, choice: int,
+                anyway: bool = False) -> int:  # fmt: skip
     """Answer a question, as a tap would; say what was done."""
     try:
         print(jobs.answer(db, cfg, site_id=site_id, question_id=question, choice=choice,
-                          now=datetime.now(UTC)))  # fmt: skip
+                          now=datetime.now(UTC), anyway=anyway))  # fmt: skip
+    except actuator.InUse as err:
+        print(f"{err} To switch it off all the same, add --anyway.")
+        return 1
     except LookupError as err:
         print(err.args[0])
         return 1

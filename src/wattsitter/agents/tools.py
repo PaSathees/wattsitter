@@ -17,7 +17,6 @@ from wattsitter.config import Config
 
 WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 SAME = 0.3  # a reading within this share of a segment's level (or 2 W) stays in the segment
-NOW_WINDOW = timedelta(minutes=5)  # "now" is the last reading this recent
 PAST = timedelta(days=14)  # how far back past_signals looks
 LOCAL = "%Y-%m-%d %H:%M"  # how the agent writes a time for the cost tool
 KINDS = {
@@ -126,7 +125,7 @@ class Tools:
         """What every device draws now (its last reading in the last 5 minutes), and whether
         its relay is on: "on, 0 W (standby)" is on but idle. No relay read: watts only."""
         lines = []
-        start, end = self.now - NOW_WINDOW, self.now + timedelta(seconds=1)
+        start, end = self.now - readings.NOW_WINDOW, self.now + timedelta(seconds=1)
         for plug in self.cfg.plugs:
             name = config.device(self.cfg, plug).name
             recent = readings.power(self.energy, plug=plug, start=start, end=end)

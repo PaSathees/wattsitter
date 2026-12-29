@@ -86,6 +86,7 @@ class Plug(Protocol):
     def clock(self) -> Clock: ...
     def automations(self) -> Automations: ...
     def power(self) -> bool: ...  # is the relay on?
+    def watts(self) -> float: ...  # what it draws now
     def switch(self, on: bool) -> None: ...  # the one direct command (ADR-008)
     def set_timer(self, t: Timer) -> None: ...  # one of the 16 timers, all its fields
 

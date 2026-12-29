@@ -38,6 +38,11 @@ class Policy:
     night_wake_w: float = value(50, "At night, ask at once only if the device draws more than this")
     questions_a_day: int = value(5, "At most this many questions a day; the rest become notes")
 
+    def in_use(self, watts: float, asked_w: float = 0.0) -> bool:
+        """Does it draw so much more than asked_w, what it drew when the owner was asked, that
+        someone may be using it? The step is at least on_w, so a watt of noise never counts."""
+        return watts >= asked_w + max(self.use_w, self.on_w)
+
 
 DEFAULT = Policy()
 NAMES = tuple(f.name for f in fields(Policy))

@@ -26,7 +26,17 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from wattsitter import checks, config, goal, house, planner, store, timeline, trace
+from wattsitter import (
+    checks,
+    config,
+    goal,
+    house,
+    planner,
+    readings,
+    store,
+    timeline,
+    trace,
+)
 from wattsitter.agents import base as loop
 from wattsitter.agents import context, review, setup
 from wattsitter.agents import planner as planner_agent
@@ -167,6 +177,8 @@ class Draft:
     was: str = ""  # add: the timer now, in words
     becomes: str = ""  # add: the timer after it
     draws: str = ""  # add: the watts behind the saving
+    watts: float = 0.0  # switch_off: what it drew when the card was made
+    in_use: bool = False  # switch_off: the card warns that someone may be using it
 
     def to_json(self) -> dict[str, Any]:
         raw = asdict(self)
@@ -243,7 +255,9 @@ def parse(raw: dict[str, Any], t: PlanTools) -> Draft:
     if action == "switch_off":
         if house.runs_always(store.load_card(t.base.app, mac=mac), dev.must_run):
             raise ValueError(f"{name} must always run, so it is never switched off")
-        return Draft("switch_off", plug, name, f"Switch {name} off now")
+        w = readings.now_w(t.base.energy, plug=plug, now=t.base.now) or 0.0
+        return Draft("switch_off", plug, name, f"Switch {name} off now", watts=w,
+                     in_use=dev.policy.in_use(w))  # fmt: skip
     _, _, change = review.build_change(raw, t)
     r, bad = review.checked(t, plug, change, asked=True)
     if bad:

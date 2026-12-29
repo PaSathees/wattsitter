@@ -7,6 +7,7 @@ import pytest
 
 from tests.fake_tasmota import FakePlug
 from tests.test_jobs import CFG, MONDAY, NOW, energy
+from tests.test_send_pass import energy_at
 from wattsitter import jobs, store
 from wattsitter.config import Budget
 from wattsitter.house import Habit
@@ -93,6 +94,29 @@ def test_by_day_a_question_reaches_the_owner_at_once(app, tmp_path):
     signal(app, at=MONDAY + timedelta(hours=9))
     now = MONDAY + timedelta(hours=10)
     assert look(app, small(tmp_path), Decides(), now=now)[0].why == "reaches you now"
+
+
+@pytest.mark.parametrize("hour", [1, 9])  # by night and by day: one rule
+def test_a_draw_too_small_to_ask_about_becomes_a_note(app, tmp_path, hour):
+    signal(app, at=MONDAY + timedelta(hours=hour))
+    now = MONDAY + timedelta(hours=hour + 1)
+    (out,) = look(app, energy_at(tmp_path, {"Plug-6": 1.0}), Decides(), now=now)
+    assert (act(out), out.why) == ("note", "too small: Plug-6 draws 1 W, under 2 W")
+    assert out.decision and out.decision.text == "Still on."  # a note asks nothing
+    assert (store.questions(app, site_id=1), actions(app)) == ([], ["note"])
+    (got,) = [o for (o,) in app.execute("SELECT outcome FROM traces")]
+    assert got == "too small to ask"
+
+
+def test_a_draw_at_the_on_level_is_still_asked_about(app, tmp_path):
+    signal(app)
+    (out,) = look(app, energy(tmp_path, lambda t: 2.0), Decides())
+    assert act(out) == "ask"
+
+
+def test_a_question_with_nothing_else_to_say_stays_whole_as_a_note():
+    assert jobs.as_note("Is the TV still on?") == "Is the TV still on?"
+    assert jobs.as_note("It draws 0.5 W. Is it in use? Switch it off?") == "It draws 0.5 W."
 
 
 @pytest.mark.parametrize("action", ["ignore", "note"])
@@ -275,7 +299,7 @@ def test_other_jobs_still_run_when_the_look_step_breaks(app, tmp_path, monkeypat
 def test_the_watch_pass_lets_the_housemate_look(app, tmp_path):
     signal(app)
     llm = Llm(app, 1, CFG.tz, CFG.tiers, CFG.budget, Decides(), clock=lambda: NOW)
-    quiet = energy(tmp_path, lambda t: 1.0)  # so the watch pass finds no signal of its own
+    quiet = energy(tmp_path, lambda t: 2.0)  # so the watch pass finds no signal of its own
     _, looked, _ = jobs.run_due(app, quiet, replace(CFG, plugs={}), site_id=1, now=NOW, llm=llm)
     assert [o.question_id for o in looked] == [1]
 

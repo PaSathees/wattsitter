@@ -30,8 +30,9 @@ ROOT = Path(__file__).parent.parent
 TEMPLATES = ROOT / "src" / "wattsitter" / "web" / "templates"
 COMPOSE = (ROOT / "compose.yaml").read_text()
 ROUTES = [r for r in web.app.routes if isinstance(r, APIRoute)]
-PHONE = {"/answer/{question_id}/{choice}/{tok}", "/undo/{write_id}/{tok}", "/ping/{tok}",
-         "/night/{night}/{does}/{tok}"}  # fmt: skip  # the phone's buttons: a token in the path
+# the phone's buttons: a token in the path
+PHONE = {"/answer/{question_id}/{choice}/{tok}", "/anyway/{question_id}/{choice}/{tok}",
+         "/undo/{write_id}/{tok}", "/ping/{tok}", "/night/{night}/{does}/{tok}"}  # fmt: skip
 
 
 def params(route: APIRoute) -> dict[str, str]:

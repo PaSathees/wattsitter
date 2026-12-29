@@ -321,6 +321,19 @@ def handed(raw: dict[str, Any], card: house.Card) -> "Handed | Draft":
     return Draft.from_json(raw)
 
 
+LEFT = ("With your last reply the owner was shown {what}, with a button to tap. They have not"
+        " tapped it, so nothing has changed. It goes away with your next reply: call propose"
+        " again if they still want it.")  # fmt: skip
+
+
+def left(d: "Draft | Handed") -> tuple[str, str]:
+    """The last reply's draft, still not tapped, for the next reply to know. In the talk the
+    model sees only its words, and once said it had never sent one (FM-18)."""
+    what = f"a draft about {d.device or d.draft.device}" if isinstance(d, Handed) else (
+        f"this draft: {d.device}: {d.what}")  # fmt: skip
+    return "your last reply", LEFT.format(what=what)
+
+
 def _later(talk: list[tuple[str, str]]) -> list[tuple[str, str]]:
     """The chat after its greeting, at most MAX_TURNS, starting with the owner: what a
     specialist reads under its own greeting."""
@@ -375,9 +388,12 @@ def hands(talk: list[tuple[str, str]], *, tools: PlanTools, llm: Llm, run_id: st
 
 def reply(talk: list[tuple[str, str]], *, tools: PlanTools, llm: Llm, run_id: str,
           on_event: loop.Event | None = None,
-          earlier: Sequence[tuple[str, str]] = (), device: str = "") -> loop.Reply:  # fmt: skip
+          earlier: Sequence[tuple[str, str]] = (), device: str = "",
+          draft: "Draft | Handed | None" = None) -> loop.Reply:  # fmt: skip
     """The Assistant's answer to the owner's last message. device: the one the chat is
-    about, "" for any. Raises OverBudget or Unreachable."""
+    about, "" for any. draft: the last reply's, not tapped. Raises OverBudget or Unreachable."""
+    if draft is not None:
+        earlier = (*earlier, left(draft))  # a helper it hands the message to reads it too
     names = [config.device(tools.base.cfg, p).name for p in tools.base.cfg.plugs]
     before = next((text for role, text in reversed(talk[:-1]) if role == "agent"), "")
     say = on_event or (lambda _kind, _text: None)

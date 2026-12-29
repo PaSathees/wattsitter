@@ -167,8 +167,9 @@ def reply(tok: str, cfg: Cfg, key: Secret, now: Now, model: Model,
     require(key, tok, "ask")
     db, site = data
     chat_id, talk = open_chat(db, site, now)
-    args = (cfg, site, chat_id, talk, about(cfg, db, site, chat_id), now, model)
-    return chat.start_reply(chat_id, chat.log(db, site, chat_id), chat_view(db, chat_id, key),
+    view = chat_view(db, chat_id, key)
+    args = (cfg, site, chat_id, talk, about(cfg, db, site, chat_id), view["draft"], now, model)
+    return chat.start_reply(chat_id, chat.log(db, site, chat_id), view,
                             lambda run: threading.Thread(target=_answer, args=(*args, run),
                                                          daemon=True).start())  # fmt: skip
 
@@ -377,8 +378,9 @@ def chat_view(db: Connection, chat_id: int, key: str) -> dict[str, Any]:
 
 
 def _answer(cfg: Config, site: int, chat_id: int, talk: list[tuple[str, str]], about: str,
-            now: datetime, model: StepSend | None, run: chat.Run) -> None:  # fmt: skip
+            draft: "assistant.Draft | assistant.Handed | None", now: datetime,
+            model: StepSend | None, run: chat.Run) -> None:  # fmt: skip
     run_id = f"ask:{chat_id}:{len(talk)}"
     chat.answer_with(cfg, site, chat_id, now, model, run, run_id, lambda t, brain, earlier, say:
                      assistant.reply(talk, tools=t, llm=brain, run_id=run_id, on_event=say,
-                                     earlier=earlier, device=about))  # fmt: skip
+                                     earlier=earlier, device=about, draft=draft))  # fmt: skip

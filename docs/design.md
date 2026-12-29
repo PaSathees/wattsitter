@@ -163,7 +163,7 @@ Prompt caching (re-using the unchanged start of a prompt at a lower price) cuts 
 ## 4. You: the owner loop
 
 - **Phone.** The question arrives through ntfy, a push notification service, with one button per choice (3 at most). A button makes the phone POST to the hub over Tailscale, with a token signed by a secret only the hub knows. Once a question is answered, its token does nothing.
-- **One message for the night.** The night's questions wait for 07:00. A device already off by then (under `on_w`) is dropped: nothing to ask. The rest go as one message, one line per device, with "Switch all off", "All normal" and "Open inbox". Each question is also in the inbox on its own. One missed sleep shortcut is one interruption, not three (FM-07).
+- **One message for the night.** The night's questions wait for 07:00. A device already off by then, or that draws too little to ask about (under `on_w`, 2 W), is dropped. By day the same rule makes it a note. The rest go as one message, one line per device, with "Switch all off", "All normal" and "Open inbox". Each question is also in the inbox on its own. One missed sleep shortcut is one interruption, not three (FM-07).
 - **Evening summary.** At 21:00 the day's notes go as one message, with no sound.
 - **Timeline.** The same questions on a local web page, answered on their posts, with the day's notes. It is the fallback when the internet is down.
 - **Night questions.** Quiet hours are 23:30 to 07:00. At night it asks only if the device draws more than **50 W** (`night_wake_w` in config), or if you turned night questions on for that device. Below that, the signal waits and becomes a morning question. Size decides, not time: waking you for 5 W is worse than the waste; a heater left on is not.
@@ -179,6 +179,8 @@ Prompt caching (re-using the unchanged start of a prompt at a lower price) cuts 
 | Switch off now | One `Power Off` command, after your tap on a question or on the Devices page ([ADR-008](adr/008-one-off-switch-off.md)) | Switch back on, from the inbox, the phone's Done message or the Devices page |
 | Add or change a timer | Written as one change: the "on" timer first, each read back, all or nothing | A new proposal that restores the old timers |
 | Save a habit or rule | A row in the house model | Edit or delete on the device page |
+
+**In use?** Before a switch off from a question or the chat, code reads the plug's watts. If it draws much more than when you were asked (the plug's learned `use_w`, 10 W to start with), it says "someone may be using it" and waits for a second tap, Switch off anyway. It warns, it never refuses. An hour after a question was due, what the device drew then says nothing about now, so the whole draw counts. Two limits: a device in full use both when asked and at the tap gives no warning on a fresh question, and a plug that cannot say its power gives none.
 
 Write-time checks, kept from version 1:
 - The approval is for this exact version and has not expired.

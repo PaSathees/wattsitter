@@ -69,6 +69,12 @@ def answer_url(hub: str, secret: str, question_id: int, choice: int) -> str:
     return f"{hub}/answer/{question_id}/{choice}/{token(secret, question_id, choice)}"
 
 
+def anyway_url(hub: str, secret: str, question_id: int, choice: int) -> str:
+    """Answer a question with a switch off, after the warning that the device is in use."""
+    tok = token(secret, "anyway", question_id, choice)
+    return f"{hub}/anyway/{question_id}/{choice}/{tok}"
+
+
 def undo_url(hub: str, secret: str, write_id: int) -> str:
     """Switch a plug back on after a switch off (audit row write_id)."""
     return f"{hub}/undo/{write_id}/{token(secret, 'undo', write_id)}"

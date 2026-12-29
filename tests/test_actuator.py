@@ -48,6 +48,61 @@ def test_a_switch_off_is_sent_read_back_and_audited(home):
     assert rows(app, "write") == [("plug:Plug-6", {"does": "switch_off", "why": "question:1"})]
 
 
+def check(app, cfg, asked_w):
+    actuator.check_in_use(app, cfg, plug="Plug-6", site_id=1, asked_w=asked_w)
+
+
+def learned(app, use_w):
+    store.save_learned(app, site_id=1, mac="AA", values={"use_w": (use_w, "learned")}, at=NOW)
+
+
+@pytest.mark.parametrize(("asked_w", "now_w"), [(2.0, 11.9), (16.0, 16.0), (30.0, 2.0)])
+def test_a_device_that_draws_about_what_it_did_gives_no_warning(home, asked_w, now_w):
+    app, cfg, plug = home
+    plug.power_w = now_w
+    check(app, cfg, asked_w)
+
+
+def test_a_device_that_draws_much_more_than_when_asked_is_in_use(home):
+    app, cfg, plug = home
+    plug.power_w = 16.0
+    with pytest.raises(actuator.InUse, match="Desk 2 draws about 16 W now, so someone may") as e:
+        check(app, cfg, 2.0)
+    assert e.value.watts == 16.0 and plug.relay_on and plug.commands == ["Status 8"]
+
+
+def test_in_use_follows_the_level_learned_for_the_plug(home):
+    app, cfg, plug = home
+    plug.power_w = 9.0  # 7 W more: under the 10 W every plug starts with
+    check(app, cfg, 2.0)
+    learned(app, 7.0)
+    with pytest.raises(actuator.InUse):
+        check(app, cfg, 2.0)
+
+
+def test_a_watt_of_noise_is_never_in_use(home):
+    app, cfg, plug = home
+    learned(app, 0.5)
+    plug.power_w = 2.0
+    check(app, cfg, 1.0)
+
+
+def test_nothing_is_read_when_nothing_would_be_sent(home):
+    app, cfg, plug = home
+    plug.power_w = 16.0
+    store.set_watch_only(app, site_id=1, on=True, now=NOW)
+    check(app, cfg, 2.0)
+    store.set_watch_only(app, site_id=1, on=False, now=NOW)
+    check(app, replace(cfg, devices={"Plug-6": Device("Desk 2")}), 2.0)
+    assert plug.commands == []
+
+
+def test_a_plug_that_cannot_say_its_power_gives_no_warning(home):
+    app, cfg, plug = home
+    plug.offline = True
+    check(app, cfg, 2.0)  # the switch off itself says that the plug did not answer
+
+
 def test_switch_on_works_the_same_way(home):
     app, cfg, plug = home
     plug.relay_on = False

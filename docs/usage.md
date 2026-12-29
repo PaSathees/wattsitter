@@ -37,7 +37,7 @@ In Docker, run each as `docker compose exec jobs wattsitter ...`. None of them c
 | `wattsitter profile Plug-6` | Shows a plug's usual week, hour by hour, and the kWh it used |
 | `wattsitter watch` | Runs the checks that are due now and shows new signals. With an API key, the housemate looks at each one and decides: ignore, note or ask. With `WATTSITTER_HUB` in `.env`, due questions go to your phone through ntfy: the night's as one message at 07:00, the day's notes at 21:00 |
 | `wattsitter questions` | The housemate's open questions, numbered, with when each one reaches you (07:00 for a small load at night) |
-| `wattsitter answer 3 2` | Answers question 3 with choice 2, as a tap would. "That's normal" saves a habit; a switch off goes through the same checks as a tap |
+| `wattsitter answer 3 2` | Answers question 3 with choice 2, as a tap would. "That's normal" saves a habit; a switch off goes through the same checks as a tap, and a device in use needs `--anyway` |
 | `wattsitter look 12 --at "2026-11-02 02:10"` | Runs the housemate on one saved signal and shows the tools it used and its decision |
 | `wattsitter replay --days 14 [--look]` | Plays past days through the watch pass, and the housemate with `--look`. Your real data is not changed |
 | `wattsitter eval [--live] [--case EV-30]` | Scores the agents on real nights and weeks: replays recorded steps free, or asks the model again (only the cases named, if any). From the repo with `uv run` (see Develop), not in Docker |

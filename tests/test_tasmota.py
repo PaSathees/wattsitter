@@ -122,6 +122,18 @@ def test_a_stuck_relay_reads_back_unchanged(plug):
     assert p.power() is True  # the Actuator compares, so this is caught
 
 
+def test_the_watts_it_draws_now(plug):
+    plug.power_w = 16.0
+    assert TasmotaPlug(plug.ip).watts() == 16.0
+
+
+@pytest.mark.parametrize("answer", [{"StatusSNS": {}}, {"StatusSNS": {"ENERGY": {"Power": "?"}}}])
+def test_unreadable_watts_raise_plug_error(plug, monkeypatch, answer):
+    monkeypatch.setattr(plug, "handle", lambda _cmnd: answer)
+    with pytest.raises(PlugError, match="unreadable"):
+        TasmotaPlug(plug.ip).watts()
+
+
 def test_an_unreadable_power_answer_raises_plug_error(plug, monkeypatch):
     monkeypatch.setattr(plug, "handle", lambda cmnd: {"POWER2": "OFF"})
     with pytest.raises(PlugError, match="unreadable Power answer"):

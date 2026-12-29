@@ -29,3 +29,7 @@ Option 2. Schedules stay as timers (ADR-002). A one-off off is the only direct c
 ## Amendment, 2026-11-25
 
 The owner may also switch a device on or off from the Devices page, while logged in. A tap there is the owner's tap, like a tap on a question. It goes through the same Actuator and checks: access *write*, never off for a must-run device, shadow mode and the login, at most 4 writes a plug a day, read back, audit row. Why: the first real write showed that waiting for a question to test or fix one device is slow, and the owner already has this switch on the plug's own page. The page shows each write device's state, asked live, and no switch when the plug does not answer.
+
+## Amendment, 2026-12-29
+
+A question can be answered hours after it was asked, and by then someone may be using the device. So before a switch off from a question or the chat, the plug's watts are read. Much more than when the owner was asked: a warning, and a second tap, Switch off anyway. A warning and not a refusal, because the owner knows the room and the watts do not. The Devices page switch is left as it was: it shows the watts beside it.

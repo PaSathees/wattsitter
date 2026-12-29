@@ -246,13 +246,20 @@ def test_where_it_went_is_icons_beside_the_time(client):
     assert title.count("<svg") == 2  # phone and app, no words
 
 
-def test_a_question_closed_before_it_went_says_why(client):
+@pytest.mark.parametrize(
+    ("watts", "said"),
+    [
+        ("0", "Closed: off by morning, nothing to ask."),
+        ("1", "Closed: about 1 W by morning, too little to ask about."),
+    ],
+)
+def test_a_question_closed_before_it_went_says_why(client, watts, said):
     c, db, _ = client
     store.close_question(db, question_id=1)
     page = flat(c.get("/notifications").text)
     (question,) = [r for r in rows(page) if "Desk 2 is" in r]
     assert "Closed: too old to ask." in question and "in app only" not in question
     store.add_audit(db, site_id=1, at=NOW, actor="code", action="off_by_morning",
-                    ref="question:1", detail={"watts": "1"})  # fmt: skip
+                    ref="question:1", detail={"watts": watts})  # fmt: skip
     (question,) = [r for r in rows(flat(c.get("/notifications").text)) if "Desk 2 is" in r]
-    assert "Closed: off by morning, nothing to ask." in question
+    assert said in question

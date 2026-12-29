@@ -50,6 +50,67 @@ def test_a_tap_switches_off_and_offers_the_undo_on_page_and_phone(live):
     assert f'action="{url}"' in c.get("/insights").text  # and in the inbox, for a day
 
 
+ANYWAY = notify.anyway_url("", KEY, 1, 1)
+
+
+def test_a_tap_on_a_device_in_use_warns_and_waits_for_a_second_tap(live):
+    c, db, said, plug = live
+    plug.power_w = 16.0  # it drew 5 W when it was asked about
+    r = c.post(TAP)
+    assert "Not done yet: Desk 2 draws about 16 W now, so someone may be using it." in r.text
+    assert f'action="{ANYWAY}"' in r.text and "Switch off anyway</button>" in r.text
+    assert plug.relay_on and store.questions(db, site_id=1)[0].status == "open"
+    (m,) = said
+    assert (m.title, m.quiet) == ("Still in use?", False)
+    assert [(b.label, b.url) for b in m.buttons] == [
+        ("Switch off anyway", f"http://192.0.2.50:8765{ANYWAY}")
+    ]
+    assert "Done: Desk 2 is off." in c.post(ANYWAY).text and not plug.relay_on
+    assert store.questions(db, site_id=1)[0].status == "answered"
+    assert c.post(ANYWAY).status_code == 409  # once
+
+
+def test_the_warning_shows_on_the_page_when_the_phone_cannot_be_reached(live):
+    c, _, _, plug = live
+
+    def down(_message):
+        raise notify.NotSent("no ntfy")
+
+    web.app.dependency_overrides[web.publisher] = lambda: down
+    plug.power_w = 16.0
+    r = c.post(TAP)
+    assert r.status_code == 200 and ANYWAY in r.text and plug.relay_on
+
+
+def test_the_warning_keeps_its_button_from_the_timeline_too(live):
+    c, _, _, plug = live
+    plug.power_w = 16.0
+    r = c.post(TAP, headers={"HX-Current-URL": "http://testserver/timeline"},
+               follow_redirects=False)  # fmt: skip
+    assert r.status_code == 200 and ANYWAY in r.text  # not a toast: that has no button
+
+
+def test_switch_off_anyway_needs_its_own_token(live):
+    c, _, _, plug = live
+    assert c.post(TAP.replace("/answer/", "/anyway/")).status_code == 403 and plug.relay_on
+
+
+def test_an_old_question_says_nothing_about_now(live):
+    c, _, _, plug = live
+    plug.power_w = 14.0  # not much more than the 5 W asked about, but that was 11 hours ago
+    web.app.dependency_overrides[web.clock] = lambda: NOW + timedelta(hours=11)
+    assert "draws about 14 W now" in c.post(TAP).text and plug.relay_on
+
+
+def test_the_night_tap_leaves_a_device_in_use_on(live):
+    c, db, _, plug = live
+    plug.power_w = 16.0
+    tok = notify.token(KEY, "2026-11-02", "switch_off_now")
+    r = c.post(f"/night/2026-11-02/switch_off_now/{tok}")
+    assert "someone may be using it. Its question is still open." in r.text
+    assert plug.relay_on and store.questions(db, site_id=1)[0].status == "open"
+
+
 def test_undo_switches_it_back_on_once(live):
     c, db, said, plug = live
     c.post(TAP)

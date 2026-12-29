@@ -16,6 +16,10 @@ both pass the daily limit (Phase 6, SECURITY.md).
 An undo (switching back on what a tap switched off, or putting timers back) skips 4 and 5:
 it only puts things back, so it works even after the owner turns watch-only mode on again to
 stop everything.
+Before a switch off that a question or the chat asked for, check_in_use reads the plug's
+watts: far more than when it was asked about means someone may be using it, so the owner is
+warned and taps once more. It never refuses. The Devices switch has no such warning: the
+watts are beside it.
 Then the write, a separate read-back, and one audit row. A failure is audited and shown as
 a note in the inbox. A timer change is all or nothing: on a failure the old timers go back.
 """
@@ -72,6 +76,35 @@ def _locked[**P, R](
             return change(app, cfg, *args, **kwargs)
 
     return run
+
+
+class InUse(Exception):
+    """A switch off to confirm: the device draws far more than when it was asked about."""
+
+    def __init__(self, device: str, watts: float) -> None:
+        super().__init__(f"Not done yet: {device} draws about {watts:.0f} W now, so someone may"
+                         " be using it.")  # fmt: skip
+        self.watts = watts
+
+
+def check_in_use(
+    app: Connection, cfg: Config, *, site_id: int, plug: str, asked_w: float,
+    connect: Connect = TasmotaPlug,
+) -> None:  # fmt: skip
+    """Raise InUse if the plug draws far more now than asked_w, the watts the owner was asked
+    about. Nothing is read if nothing would be sent (switch says why); a plug that does not
+    answer gives no warning, as the switch off then says so itself."""
+    mac = store.plug_mac(app, name=plug)
+    device = config.device(cfg, plug, store.learned(app, mac=mac) if mac else None)
+    card = store.load_card(app, mac=mac) if mac else house.Card()
+    if _only_recorded(app, site_id, device) or _rules(device, card, off=True, timer=None):
+        return
+    try:
+        watts = connect(cfg.plugs[plug]).watts()
+    except PlugError:
+        return
+    if device.policy.in_use(watts, asked_w):
+        raise InUse(device.name, watts)
 
 
 @_locked
@@ -289,15 +322,13 @@ def _checks(
     refused = _rules(device, card, off=off, timer=timer)
     if refused:
         return _refused(app, site_id, plug, detail, now, refused)
-    logged_in = any(config.logins())  # with no login, anyone on the network could tap
-    if not undo and (device.access != "write" or not logged_in
-                     or store.watch_only(app, site_id=site_id)):  # fmt: skip
+    if not undo and _only_recorded(app, site_id, device):
         store.add_audit(app, site_id=site_id, at=now, actor="code", action="watch_only_action",
                         ref=detail["why"], detail={**detail, "plug": plug})  # fmt: skip
         if device.access != "write":
             return (f"Recorded: {act}. {device.name} is set to advice, so nothing was sent. To"
                     " let me change it, set its access to write in config.toml.")  # fmt: skip
-        if not logged_in:
+        if not any(config.logins()):
             return (f"Recorded: {act}. No login is set in .env, so nothing was sent to the"
                     " plug.")  # fmt: skip
         return f"Recorded: {act}. Watch-only mode: nothing was sent to the plug."
@@ -310,6 +341,13 @@ def _checks(
         text = f"Not sent: {device.name} was changed {limit} times today already."
         return _refused(app, site_id, plug, detail, now, text)
     return ""
+
+
+def _only_recorded(app: Connection, site_id: int, device: Device) -> bool:
+    """Is a change kept in the record, with nothing sent? With no login, anyone on the
+    network could tap."""
+    return (device.access != "write" or not any(config.logins())
+            or store.watch_only(app, site_id=site_id))  # fmt: skip
 
 
 def _rules(device: Device, card: house.Card, *, off: bool,

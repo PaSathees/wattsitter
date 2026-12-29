@@ -4,6 +4,7 @@
   <div class="toast" role="status">{{ icon(toast_icon(lines | join("\n"))) }}<span class="say">{% for line in lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</span>
     {%- for name, url in undo or [] %}<form method="post" action="{{ url }}"><button class="undo">{{ icon("undo") }}Undo<span class="sr">: switch {{ name }} back on</span></button></form>{% endfor -%}
   </div>
+  {% if anyway %}<form method="post" action="{{ anyway.url }}"><button class="btn btn-primary">{{ icon("power") }}{{ anyway.label }}</button></form>{% endif %}
   <a class="btn btn-quiet" href="{{ back }}">{{ back_label }}</a>
 </div>
 {% endblock %}

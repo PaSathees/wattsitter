@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from tests.test_review import Script, say, use
-from wattsitter import evals, house, planner, store, trace
+from wattsitter import evals, house, planner, readings, store, trace
 from wattsitter.agents import assistant, context, review
 from wattsitter.llm import Llm
 
@@ -110,6 +110,15 @@ def test_a_switch_off_only_for_a_device_it_may_change_and_never_one_that_must_ru
                     now=evals.SUNDAY)  # fmt: skip
     with pytest.raises(ValueError, match="must always run"):
         assistant.parse(raw("switch_off", device="PeoTV box"), t)
+
+
+@pytest.mark.parametrize(("watts", "warns"), [(16.0, True), (2.0, False), (None, False)])
+def test_a_switch_off_draft_says_when_the_device_is_in_use(house_, monkeypatch, watts, warns):
+    _, t = house_
+    monkeypatch.setattr(readings, "now_w", lambda *a, **kw: watts)
+    d = assistant.parse(raw("switch_off", device="PeoTV box"), t)
+    assert (d.watts, d.in_use) == (watts or 0.0, warns)
+    assert assistant.Draft.from_json(d.to_json()) == d
 
 
 def test_a_timer_change_is_drafted_with_its_days_in_the_way(house_):

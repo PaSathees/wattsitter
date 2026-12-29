@@ -170,9 +170,9 @@ def test_the_housemate_records_trigger_model_tool_check_and_send(app, tmp_path):
     look(app, small(tmp_path), Looks())
     got = only(app, "event:1")
     assert [s.kind for s in got.steps] == ["trigger", "check", "model", "tool", "model", "check",
-                                           "check", "check", "send"]  # fmt: skip
-    assert [s.name for s in got.steps][-4:] == ["check decision", "night rule", "daily limit",
-                                                "question"]  # fmt: skip
+                                           "check", "check", "check", "send"]  # fmt: skip
+    assert [s.name for s in got.steps][-5:] == ["check decision", "worth asking", "night rule",
+                                                "daily limit", "question"]  # fmt: skip
     assert got.outcome == "held by night rule" and got.cause == "left_on"
     model = got.steps[2]
     assert model.call_id == 1 and model.given.startswith("Signal: Plug-6")

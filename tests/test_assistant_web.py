@@ -185,3 +185,27 @@ def test_talk_it_over_goes_through_after_a_failed_reply(home):
                follow_redirects=False)  # fmt: skip
     assert r.headers["location"] == "/timeline"
     assert [role for _, role, _ in store.turns(db, chat_id=1)] == ["agent", "owner", "owner"]
+
+
+def test_a_reply_is_told_of_the_draft_before_it_until_the_tap(home):
+    """FM-18: the draft waits beside the last reply; the next one must not say it never was."""
+    c, db, _, _ = home
+    c.get("/ask")
+    draft(db, assistant.Draft("habit", "Plug-1", "Desk 2", "Late games", habit=HABIT))
+    heard = []
+
+    def send(*, messages, **_):
+        heard.append(str(messages[0]["content"]))
+        return [{"type": "text", "text": "Okay."}], "end_turn", 1000, 100
+
+    def ask(text):
+        c.post("/ask/say", data={"text": text, "tok": TOK})
+        c.get(f"/ask/reply?tok={TOK}")
+        return heard[-1]
+
+    web.app.dependency_overrides[web.stepper] = lambda: send
+    assert "was shown this draft: Desk 2: Late games" in ask("Leave Desk 2.")
+    assert "was shown this draft" not in ask("Is Desk 2 on?")  # that reply cleared it
+    draft(db, assistant.Draft("habit", "Plug-1", "Desk 2", "Late games", habit=HABIT))
+    assert "Saved" in tap(c).text
+    assert "was shown this draft" not in ask("Is Desk 2 on?")  # done, so not waiting

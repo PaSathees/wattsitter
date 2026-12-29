@@ -195,6 +195,30 @@ def test_earlier_replies_come_with_a_note_not_to_correct_them():
     assert loop.EARLIER_REPLIES not in alone
 
 
+def test_the_next_reply_knows_its_last_draft_was_shown_and_not_tapped(house_):
+    """FM-18: told "Leave it on", it said it had never sent a switch off. It had."""
+    cfg, t = house_
+    d = assistant.parse(raw("switch_off"), t)
+    script = Script(say("Okay, it stays on."))
+    brain = Llm(t.base.app, 1, cfg.tz, cfg.tiers, cfg.budget, script, clock=lambda: evals.SUNDAY)
+    talk = [("agent", assistant.GREETING), ("owner", "Switch off the LG TV"),
+            ("agent", "Tap to confirm."), ("owner", "Leave the LG TV on.")]  # fmt: skip
+    r = assistant.reply(talk, tools=t, llm=brain, run_id="ask:test", draft=d)
+    first = script.seen[0]["messages"][0]["content"]
+    assert "the owner was shown this draft: LG TV:" in first
+    assert "Switch LG TV off now, with a button to tap. They have not tapped it" in first
+    assert r.reads == ()  # only for this reply: the draft goes away with it
+
+
+def test_a_helpers_draft_left_untapped_is_named_by_its_device():
+    from wattsitter.agents import setup
+
+    card = assistant.Handed("setup", "Plug-3", setup.Draft(house.Card()), device="LG TV")
+    keep = review.Draft("keep", 7, "Plug-4", "PeoTV box", None, "Off at 00:30", "")
+    for d, name in ((card, "LG TV"), (assistant.Handed("review", "", keep), "PeoTV box")):
+        assert f"shown a draft about {name}, with a button" in assistant.left(d)[1]
+
+
 def test_a_saved_habit_is_kept_for_the_device(house_):
     _, t = house_
     d = assistant.parse(FRIDAY, t)

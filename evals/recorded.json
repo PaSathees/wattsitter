@@ -4825,5 +4825,291 @@
     ]
    ]
   ]
+ },
+ "EV-50": {
+  "key": "2fd97dbc50432676",
+  "model": "claude-haiku-5-5",
+  "samples": [
+   [
+    [
+     {
+      "signature": "CAQSgwcKEAgkGAI4AUIIdGhpbmtpbmcSDOwH++9jHVTNIEdEgBoMs90VRdNPRR1Vxk1rIjB00vFXV7ZOvXQQP3bspbAZhN8V6ONLpIx+EOq5m9yQPQPM0ozhsQbtgH5MAPYDUO8qoAaajO7ZS6qCguJeqSRv9iBTA8Gt15Ssq+uUZnpdSGbpGYpbBFPtAl92e/dl8TDe4ZNTgXPwLveZudBadoee6nRF/RKQrCT/7jzyhSGintGobqLTnWm5BeMx0IwYBlIaAvZ25gy4oNTFsuUsGJkE9rnRLn0yDsrIhVKNzHOta2OLeBld15bemgLfMpF4f0zldZ+ADJwYrHnpNsZfpLzKiAgy+iFqhME7DcQXrdyKuDY1VshidOkmoP1IXw0Ir9civkMH+d7zUCa0bH+x0HM9r1hkw5KwVQjAoLwOq/Dm2Kd0FalA5sTIz6oyuc3dbyHHe5RCpz47vYvNVIFMrczFhKPFhStM9zOEAgr6SSX7T6M49AKLeMAFo+pMVtLa9aU1eh6R2RftExafHbf34X7Ls3DqCaa9Ihzhej7kof3cXhFDJBCoRxTXi4oT3lZR40eo/HO8YQv7bIm3PvJuFHo7KwR/m0nlJ4ZWSV93Fxu981ey0Vy3gQJISD7yLm6rJ9gSD1TonaeSXvbF1ljqNp1o7pSELrbL5rAzUbcQZetq8858EZuF4f9GTsnTaRdmnp9IvX4UpHYJdyFI5EZ2vYGRONTFcRSDR+7ytqzTg11diQLGZXVD0qSz4biL4gJJkeFSfE1CdUKd4jiEQGZGxjXDjpd4MRphlUjlS91HVedk8xYBeDkSJuiWxTm3Hx6ZzPqgSeaVue7c+Y6yuqWHjj4hHCZRX37/55c8A8q0xGfaozALLqzJjiiGNO2wRt77Sm6VB49qI1V/AsRIKtEbKaFqM1QEQEQHHH+/mDgYlX0gpECOj3vFXrF3Ns35KMvD05cSOrJRi9D2Sjy3WEb5QnpOecbx4uoiRSt7PfAgdHE2lWH2GDX+6MTsgcHPlopBSNQAgkNGhCLACZ0foGBtMJ3P1VhTiGh73s4FZGD92ECA3cJ2zvIPtXk4r4TcLFjgTQabimbi22b3mFeqm57Gho5mDmpipSymosFgvtcJkt22MtGf4lkUbMB0KsKoaXPodnYWYyt7/TxIZ6WZq5MDrt0kkyRaZXzPV5iVwfle8KvvRuoDHBgB",
+      "thinking": "",
+      "type": "thinking"
+     },
+     {
+      "id": "toolu_01DmNN2aimGMTgfY1gtKbWAW",
+      "caller": {
+       "type": "direct"
+      },
+      "input": {
+       "action": "switch_off",
+       "device": "PeoTV box",
+       "kind": "",
+       "timer": 0,
+       "time": "",
+       "off": "",
+       "on": "",
+       "days": [],
+       "start": "",
+       "end": "",
+       "text": "",
+       "message": "Switching off the PeoTV box now. Tap to confirm."
+      },
+      "name": "propose",
+      "type": "tool_use"
+     }
+    ],
+    [
+     {
+      "id": "toolu_01BuYEHoR5jxzL3Muoqg3LCw",
+      "caller": {
+       "type": "direct"
+      },
+      "input": {
+       "devices": [
+        "PeoTV box"
+       ]
+      },
+      "name": "pick",
+      "type": "tool_use"
+     }
+    ],
+    [
+     {
+      "signature": "CAQSsQYKEAgkGAI4AUIIdGhpbmtpbmcSDC080larSyqB1xI9ZRoM7rbXacozW1q63TVSIjBRaS+/7ZfTXawcjiVrlL0WaJsJoLNNqSeqfH9Mj953JOglTnTKPxP89WG+/NOTYf0qzgUL3DivMoiF/82MOcGG2Bl37B6BVcZ6NC7R8jNOC6gU+AF8fRvEeBtTMkFaL6R3rQw64nadXSIQzILzKibyFL5p0VQf+/7/PEcI7yYMWgUbaZpYwlAY2uM0FpQgG1mOxXv0Dv8RpbSgmhSMCiqbVMU+5ANN17iyHscKS/qClWdYG/Q0vkBKB5sV628EwltjWN/qDt6m1O0FGOc9YTNiJSZ9vqg5I5L8fP8RHnCN/w8xnjWOLwCbVSqw+lry/iP+JUCbfbmUlEAOpma8AH7UV0Vbn3RsshAvL0DVEZrewq2qwy6qSkSCCDtmjDPIS3iP17Dtyv7vYiMPAmkYkpQMZ89RwPjB3CnbbWL/NcZPQh/gvEhSn3vdNNEeMGl6tiEJMv314sI3ZOcKVPvFPMYEBNl7UwS0TJP6QOQc2HSh569XLkIGw0zjVY3tSHb9CaFD62jW0wrXtoCQ3Zfti/vd/xo1js+zAHJXtvO/aRJ/lc68fiXJ7c63+kOlFK9m6z0NBPaF3MYIoVnbX9f8bON0NU3E5WBxmrpj3IbDU4q+VcCUHdpUC4Uez8yOP4shQFiHwhcGnAMEtT38fniV3sKiO9vEt6EkE3An7AnCgIBgmwdSwEmOoOeZAyVGhfCvIFWgJJ8FisuqssqkDjzZcenOPndpDaIc4yqIinwkiHQprvKPbNJdij/nhwA4w0or5Be772X7l2cAWF+cGf5qhADsx0wPAQfK5utSnmry1vR3TT3b+eodmXytg478A1W4+ITtkf0MabS4X89YNHn0KbmF4d+vI+4M/2IKYU+1bVNppvpz9VHJXZAuivEfceyY3Fb1P5Gh5PRpGdLiDfdF7+V23dITxCgz0fYOgpUBUa6IEZHjnh0ij5Y5NOifrrGjyZeEkD8bJtBgeyrXQbQa+LdJSI6yfgSC4MI2cuV+gQmhJ8jzt4FetsGbWquMAIt0fz/pGAE=",
+      "thinking": "",
+      "type": "thinking"
+     },
+     {
+      "text": "Okay, the PeoTV box stays on and I won't switch it off. Its 06:00 on and 01:00 off timers stay as they are.",
+      "type": "text"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "signature": "CAQS3gcKEAgkGAI4AUIIdGhpbmtpbmcSDGV9yUPgYmBHgNX3qRoMyTz11vxwd4cBNpsgIjB+nSBGIVW33hm1Eibcb8fd6QDb3rzukoogIBjCsAJH9FDFU4BduQc94m4Jz2GS5Dwq+wb6c1j2ajX7bzDv7K4bF8hIP4J+upiaMiVUzyg/gwjH+h9V4SEcjI44FX78hlhPjQbOfqQ6+IePYSN85P+PPVFviGYwhsd1bNjAOstEXxsuZlN1H+GtQGaW+7rkvIXg6Ab1yZs7KYn2853WoC+YtCdm2/kN2Pm/yKzzkXWP/nUtlSSqystPnTDBMcCY1wFHhGs6m0iNMKepTu+gHwHdokmWZv/wHIacb09erpHVYdGSbSBL88oQY1AyHPsl5dWJL1yNj7IW8Hl1P2YWpKK8YqBi87Oo4k4X161VM7k8Ss3rBDugJ9WMshhdj0PdGjnGrhDQmGUqRs7a9zZpbpNlDwK7SjKHyT2gClZaC0yvb3nJ2adTwxLBPGV4aS9IdoA80IZTSvRytN0Qsvf6UEKTwFZnL8g5fUk1yj0Yd+6XmLrbFf8Jyp61NPLlWKbhn1XY36emzZ1fuCWC0RE5qkkTYcZNcEu7fZ6KDTxTjwl+8z2er8V0PPHjtJ4vjlgpilf12HaFQVuXbwKi+weWyUjSDqoo61IcXZutbmLl9qLaU1sV86Rgks7gvbfsNRmJy6DG5SDS4eICb9P9YRJsiwpkfg1sTgKfQkmR2tb97LTPWiCvJDcVJ+7umYiMtN4P0bDzOyRjvnFNxYVr1lpOi1J+yffCq+udRGS6RUBz3uTd7spWi8DU0Z2uK1gYSQsPIFYg/iS0SZjGB6IroeDDDujPFbzyDUay3VXcc1rE3tAvjwoem/NrA5xD27TW21UJDkUJ9fydJv4Ib8bst43OXtaG9wuwk59lFX4O/u1uFMAuWqGpn8HAFxDkAeV80oR7eWER3nnUyvicuMLy6sMw5zvEuSoIsXGaIO800coj7UVYxd9gGzkKT3E6xezBKRqa3OE7oRSV4kQyajUZ7LUtQJ9K6uRJaHei9cdQtYSfla4PM257N2S+5DnWrdAwoFawT0Sl7m2LkwbrH7YEnQA5h6kyCJvstRb692LMpB5Nq7ym2TDLzeT1SguuxWShVbfBEGj0BVNUi3kF9qQalXxHaIPVA5u8GF64STXdmmYBxqlrdmHiVqhrglTo/tNOMmkmNqD+f1CtRSxQ4W+aiE9XBNsiSGwlTXzKXhR97xyFAzGyFZluTMD2UgFcEivMzlk2u1wFIcxlXaIm5BEf8qeMeDGpg1yy7N4knszYKzHVfOAYAQ==",
+      "thinking": "",
+      "type": "thinking"
+     },
+     {
+      "id": "toolu_01PZHJotb8UAiWAf2ZLPFAZP",
+      "caller": {
+       "type": "direct"
+      },
+      "input": {
+       "action": "switch_off",
+       "device": "PeoTV box",
+       "kind": "",
+       "timer": 0,
+       "time": "",
+       "off": "",
+       "on": "",
+       "days": [],
+       "start": "",
+       "end": "",
+       "text": "",
+       "message": "Switch off the PeoTV box in the living room now? Tap to confirm."
+      },
+      "name": "propose",
+      "type": "tool_use"
+     }
+    ],
+    [
+     {
+      "id": "toolu_01TUixmz4wLng5mNRTo8AFaB",
+      "caller": {
+       "type": "direct"
+      },
+      "input": {
+       "devices": [
+        "PeoTV box"
+       ]
+      },
+      "name": "pick",
+      "type": "tool_use"
+     }
+    ],
+    [
+     {
+      "signature": "CAQS+AcKEAgkGAI4AUIIdGhpbmtpbmcSDAsX3v4vya93o44FMxoM0aFAxkO6hM3vACJ0IjAiBWt0scfqvBgoe7RME6j9Ka8OmReCIG4ZqL20GjRnG5/7IKHDUvPsc7m9vbTs1+AqlQdHgo8DXtKgoJLLYMJWxLZPn4oii+J2vJV/uKrIxt1MbdlzbJLWPe927lI/qhB62/i4Q+8GNO7UNyzIpa3h0/aW395xGgxk6YnIIim6rgO0U2o8WOoA09h9Eo2Y67Pql6yH/bOCnFy2phq5FlHGw65OuTsx1ZS8i9W209kOeHBfqEonGpGfQC77Pe7nzberSIcJkSXDqejz9Y3fNw6SCfDgLdV6VzQJsXZIw2WrLcKJcMNSB2LnXTUjwBdD8x8/bAFWIvOnYeamJjbcJwj6f8319hLBa3d4cYfVRQxjSV/GwqShVHkhJxV8ZZrF78dq5/bbdGogeAQ7lajLWArSBUbsvdWLE19bSVEgTFX1l0/p5K+MRkvXW9fKJj4iHj721LB9IDBYrxINnCYVWKgLkDDj6sS5GPFSUfyNKI4mKUWDa8yL+D9Nte1zI/30I+ah+frzT7eCh7mDRAWe4KmaCuQn5FAXgIyTojg003ELC4FQW6PpaCYJdKqCU+m/0aSm2t3eu43FsqZWf6i7mcUW6/fNX8LttGTJpAc+wtPfigFlQeiNX7fdSNpKQ5goSCM3iFQFT2fBn9LgKXA+xQnbNnxtKUDZQygWIHOeecpkrhxR3DNws02N03sGr6HdXbByOFNaWELeHeJ+T+wzxo7tyvPdATlHmdzt5izcDiI4rZXJwdo8WTYP1NK9H7oGCfBqnxrnN+pid9riYCRW7Y52dDnPuinRceqDzk9s27DzNaYrzmcUVshdeqDu0lZbewa+TFeB/orHApgaJE8zn1qD5589j+4DfKCfh7GfjaqudEbtT8iX6Ivcn4XbxTo3gx0H8htDdYTxq/QqRfBZOR+rtbwlDaUvNgLZtERa9SDtJitzzP57JwQ+GM8ufhnrqJzjTVBs0NEol2q+JayUeR646AzxR7VuLG0lcGCr/Z4oES9lZ0N8G1kONfs09SW5/qJdlIQHE/QNsq7rol0mOwKQT9+JoBolYvArkabbnvwM5HncQ3bSKkfBZpiYsfzwnV3MAcu/QLrASTbNRNUQP/Xm9XLdYOd3kNy6W/09YoYzWyKHBpovvwD/qnn6A/XsoicGtO5qMhSeGNpZSs8ZlF7gu1sYebgFOAkZTTa0H6p1Pf3R+0PQhZDEncsoPwI5NlYgS6B+rGYMctpSHb7f3Ea9GN3IdPG1PFeFb4d0+2dG+SRdbFJtZERJ+0BMVweaO1oaMcgmCkZWsBgB",
+      "thinking": "",
+      "type": "thinking"
+     },
+     {
+      "text": "Okay, the PeoTV box stays on and nothing has changed. The plan's item to start it at 09:30 instead of 06:00 is still there if you want it later.",
+      "type": "text"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "signature": "CAQS3QYKEAgkGAI4AUIIdGhpbmtpbmcSDGioH6j6t9jN8fpSnhoMSf9ek/pg9IG+dKvqIjARnGbiL0cS5U580ujkpk8IoIJyscqwyIi9V/EN4PdLNXoTmYccFKnX7lnWcbPTBFwq+gU70Onw3X+Mp7vchnqiuVOlkSgWFi9G1l7jjSCo4TjDACVpPvMOSXpV7/PlGhSSPKsxP/lQVE7wJm9TcWeA98xEJwPdeBrqPAFGrzjRANGBJxgj2mSsTCE1POEqJL7H8ucPtYiSCB7WycA2gqaIubnnrvrPjA/YZ+99m8v9oo+OhqP7lBwd3sp2QN/sp5y2qee0CLlbdVI7mjpCIiNQSoxb3uEP6tQBXHWf1rrpqLn9aNyXL+nLHLF36CpLIAj41BA2D3BwX8QPmzMoXNsPcffxiHin29pulyrr8eYCOo9FuzQI9M5h0BMbiRGv71Fyc/z0c0OL5yFyWVcXiyE0MZSPXZ3iuHfPDbQAUKGG7/dytnGMPto299+k38kx/zV/2MJQKfbEMI/CERud2svhPMHCdcFVtua2mCkhh8pfugVI6bvbQubJPLIiOzmpxLwXuvJMLWmik0br5TMYp05hy9R+ytkohNqM+4bySQa+8HEIq85DlscmEtH0xuBBK6rPZfEbz2mr/mYvKNqWGYuNqm7M8PPHIxiKLtJbRs3x/UX9zqP5m8+72c4oT/hDcrdUf9j8W39zZlKDsqw7oIUagOi/I1k17jbo9QFjVjMHmKdMjlGaWRtBFm61eeuAleRCCaUhIY0F8MlG2Sfdn9wML/boa1jRYEID3uf0MK2lWpQxZuorkAOhC5hxjaaF3EfpDZNIb/5Y6LhYZsRQU77JzQmhSsakHQUt3nSMtHjgiSgI9qG47gTG4Jls9YSDkkjop1KVDzKQrZMt1m7FlHRvkrgsjIa5jdfPgMkM2xIGqPohPYgEFXagqVLomA0IXfC2B7U7wHVGRYt91VznJw5JkAlH3yLq5jkRbAhFXwSXRTh2OmrBUz8jlLKTyPeTYaj01S41aQysjufzuTegf1DaFC5FQIM56t6DBt15low5eMil1qvnKms9cWhe+PcN7vhOFsTbO4FLIu1dyN4DAO+AlaE4IXM8Zs5JbZ9shOJZmvJxkbe/bTKMoWeTqhYYAQ==",
+      "thinking": "",
+      "type": "thinking"
+     },
+     {
+      "id": "toolu_018LiurwWMSLbhXXuvPvZfig",
+      "caller": {
+       "type": "direct"
+      },
+      "input": {
+       "action": "switch_off",
+       "device": "PeoTV box",
+       "kind": "",
+       "timer": 0,
+       "time": "",
+       "off": "",
+       "on": "",
+       "days": [],
+       "start": "",
+       "end": "",
+       "text": "",
+       "message": "Switching off the PeoTV box now. Tap Do it to confirm."
+      },
+      "name": "propose",
+      "type": "tool_use"
+     }
+    ],
+    [
+     {
+      "id": "toolu_01UseaS167piBreyVHN2pQh2",
+      "caller": {
+       "type": "direct"
+      },
+      "input": {
+       "devices": [
+        "PeoTV box"
+       ]
+      },
+      "name": "pick",
+      "type": "tool_use"
+     }
+    ],
+    [
+     {
+      "signature": "CAQSzAcKEAgkGAI4AUIIdGhpbmtpbmcSDI7Vksw4KiZVNJMh1RoM5akNtimUtH6GEF6SIjD1AZJkyNRPe0na46mCMJNTAVnHfcA6dwJBIY47HA0yfHKT/7TN2+BFZ173axt6ELgq6QbWteenPWWedmcU/KO43N3B/HCkJvd6DUQTq7gAq1skhBLVTySmRR5jX1jx5ZXlA5NNZNdlDpJ1CIfwhnDCdAlauNyB2kpLRXC9ZGn5H3q3GHY9cCnTyyY7verjPXY8VEmP5G2sPMLV5uLOiZpt8VJGtbGR594jF44PHxhace7mw+tf5o8LModv2oOJEnbzB7YdmqzjkBSD2Wj/UctOJYjuORH2xeAFkqeojDPc48SRiy9+ngjhgMRMK3fu46u2a9cpQBPsXp18Vna3gSPFYvqt0xI2HtsrZ4Lx1hvN7gmCV8D19d3FoQkQQx4KnCuoOQQu9pJfGiiL/lKcwChbLkYh74sgB7jQukd3Qt408sV9kbUu/T+hPWG72rnlsczoEHNcAjiexuCPA4v9Qy2p8XQ8MesR3xT2jB9h38t9hWV9vl5nk9zj6bxTGQJEdn5gl8DKY3npBowuAsLRGv2f4aJhL9qe5WT+OPTJo75EBQtls2m9vBGvtKyxNb5M5yvIxTohBMxMQcku66eW8756tZftjnPE+ZtS2iP9AheOI/v9+PXcyW5/BpgJAU1uaJ01bHCz8DmpbLDmmZpn2eypQR05JR6+F+VyNMHKH+u5w9YrLnyWoWrra+krpSH10AldN0UUsEfDPdtVUJSWwulDPVbzLQ2a9nByL3r96lYwnRhvvDZelME7qtAw20i1boa4uGrsf9H77ooI1BrGGUGdB5xLru5/wyTQJzaKVIOw4NXpd7Ge2++ij75Wwn1XoeDnInmowCkEgMmMQT1kSgo63xJOvXsDOtm03z6XbUjSWDBJOnMVzf1vIE8kyhrmqpd1r8JKlmbPrZLUM4BnImCN3V7ccwuvyIRxiKt7DRswlArf0B9TytkHLRottjHQ2R82piJhEHFoKUn4+JDYG31jW/USbdfJSV2ezeqf2vtF2q7GCIrOxuTT8IpRWzWpMnH7jZbuMUL7BYg8nydZWu8mnY52aGlZ563q7QEe6aV+CgVaMieh3rkB4SsSiwJl6Mqkf7XpIqNnWE8Y31Ijt6ipYC0RAB7rGEO0F7TYv0rOF20e/c8MNdnXL/o+WE9DN8DBOQ9UdTpWX3oofZuSBmzcZRMSintox+cZqcHA2JWL9uvnyS6h3L9cyJ8SM4gznfsMBIjTUti9kdHbNB8YAQ==",
+      "thinking": "",
+      "type": "thinking"
+     },
+     {
+      "text": "Okay, the PeoTV box stays on and nothing has changed.",
+      "type": "text"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "signature": "CAQS/wYKEAgkGAI4AUIIdGhpbmtpbmcSDExyAv6sMoohhxW9nBoM/ZHxrovWyHB9tXRTIjCxT+lXYx/WCA4gz1qiRqURtCaO6cI6l0elm1GIBbXHwUaYg/uudrh/ktRCqcUvhBQqnAYi9dAHDUEdTrMKg1VBJjPd1oR28/aVTpyqh2JkwEDpVhDh1sn6brNm85M/rzTMoxPB4hvfQ5yrRJSWe6Bn5ruXsgL4IgHdtJ83kfOQWRg4MBIDQ62aHCNm5ZAqn4/hscpAa1AeIrH/LjAAZB8XWjYfoK3vRUfsg16TlxPL3np/5X5dY3E+RNrKRkOBrhaJ1Ogp8zZetfNXpZFElcS+lk6s3Kj0MuwbKYxhws2SNuw93CRfbAedVUQCHZ6dCZslcivM7OfQvLhMONshH7ghYgARGzO8wCaMtauK1cBHRARAHQNuaq5pxxEezWm8PLlDLFdgsamLeg3gWgibDs46VwFlk5o5IGjZ00iKgni0agqYsk95wkkppyM907PzOYHsJu7oG6pyw8xJsSmoIeeMYqYGf5VJ08+DuGf6v06wh3bKhUgPf9/Rq7rsphht0VlaCFKNNB6bleZ61tWstwu5jQ0gWpEhdnq8GJ9Lj5lL6NqMHaVtZKOTHZomK/jCiJj9kFNe3eFUiLb8awCk/ezGvmnnqwEEqayd5XGl/Kdv4E1NPadfsiljqxkWmOP7+F3mcCbdmwUZ9D85V7h81vncCZcvZsLUO8f6JsMIGub0iUgasHH+2x1w5f8IcCExYa6l0EHN4wOYBHB1rqa+XjWtI116tFZR3AIQTZ1T3Voah2YKq+xLQ84Q849dIFJcwgPf32021DYbgeESZGwXriiSahf985Eq3dO1nFeFez0jNOPPURkrFyRvv+OCwxu4jkA+SJbruwmfUeyw1YyzODVP5a8CAoPIWrF6kJ523JziVOVRLm/4HN3CTDSrJZvKdqIWEx+w1eX96mHPxEvndnHixVcLOCOKvTnguqXc8ftxOW/Auqc97cKiuLvDahVdlQxKfu9tNXv3d/ilUqLIEK1MBSaWogPzIlF2FD0msq6Oey3cBKynvA5K2TwGkwlu9xCOh+KNsbk8PZMmbOwbfpYnLNTeJIkhiJqgLSiWZSM+CPrTCygvEM+oA/WEio2PdCuy+JVMFFfshtvLxs9v/VzGroULlqE6zK1yygGqSyfzGAE=",
+      "thinking": "",
+      "type": "thinking"
+     },
+     {
+      "id": "toolu_01RAbyVv6nBhaqKphQ5BPJY4",
+      "caller": {
+       "type": "direct"
+      },
+      "input": {
+       "action": "switch_off",
+       "device": "PeoTV box",
+       "kind": "",
+       "timer": 0,
+       "time": "",
+       "off": "",
+       "on": "",
+       "days": [],
+       "start": "",
+       "end": "",
+       "text": "",
+       "message": "Switching off the PeoTV box now. Its timers will still turn it on at 06:00 tomorrow unless you change them."
+      },
+      "name": "propose",
+      "type": "tool_use"
+     }
+    ],
+    [
+     {
+      "id": "toolu_01NLUXJKJyNA4yPquDzJ4rym",
+      "caller": {
+       "type": "direct"
+      },
+      "input": {
+       "devices": [
+        "PeoTV box"
+       ]
+      },
+      "name": "pick",
+      "type": "tool_use"
+     }
+    ],
+    [
+     {
+      "signature": "CAQSkwkKEAgkGAI4AUIIdGhpbmtpbmcSDBqsl9H2F3yyoG4kARoMbm4ka1BFbseyo5acIjAMAaH7n84+DUbx/1lNWOoMdpC8bJM/sXhL1kFdNLnzD1H2xQdC211Wgy/oaq2PGgQqsAhaXsA23FjVbevb1MN4V50ks8K2OcUy6Ga5gA8kz+xhaE1pW5lxa8iLluPyyWAwu3ZUQos7WPgAgsqzf538xLl18a8hh5tQ47HV10QFPSykSzdsYINe0SNiWQuLhR83zvDHkC0wFK5CMMfAILOlzesI5cs5Of6Jj5vTrrJ5Nb805Bl7RpXPXmxnAKbJ81K0NrRgds6POEo0gdGRP7jwLTz6mhEWyKvZ0UcnxEbDnSjTmfVuYE6+CdZ1Uf96Zkk9kQG7RB6DNCz2v7k4SUgog3k1Fd2bJV/gXW5abaNFDydrlAidPpQ/c9kLBwqfu5gxIjbUFxiuZ3eol5X5KsrgP8/MODZ4YgRWWNNhx8qktjuJBE1B8+XFypZeuq0EpuqO0iHKVyIPUSaNdPtkJ4GMFYD6gTcSQNUiKLlkZJPr+TR0RAz2QUnXzb6XgUbooEONllVBa09UszmPf7BXQ9L4BpYerS8JX5NtnPN36s7WzKTv7JSAri8xsc8mHftfAwutNabdKfGRY2gyW22ha+HF9zpWxQ1qnw39ch+EjybUlBIV/ivEY9caQCK/u0AZgXs8DU95u3t1mbHn2+iLf1mfdSjRiWXtNCHbLOLePI1/V/1dx2xU5UgqSFQe698pbeOlGQ2dARLYkyfw+SwCNeClX31lUqdMnEnS4oBBzrB05HsiWxFq54MRCtassrLlwRzXofnjQ1CWY3d9H/Pu+zSksJMoypIlk3+2GU+0BMKwkPTumSDq9iAWRSykLiZH59w7nEj3I7SLPjCxvA5ENcOQlLBy1jvJhYb23PuCqpU8N3A0fXe38jD2vLpqE2hg9O6TO4NtlXQsufJK/wlkk64oZoaGzRqXwDJgxJv96zfBpZLhvcjwXB0TmxIcILntaIB+3R5H/IM51j+NWeFqQvBoc6g6RgBbVAEt1q/3vVVqktMujeFnQ944xUWDhrBI3Kkktq8OHLa+Re/rdcW/siisbHbZEvp/KYauarbBxTU6Q8gLwo9agGxaXlVfk5pqWK3SYAgrMdOw0rbI83nSgcn2dL9koi2tHRhC2OxF+U6MJT5F/BOernl7CA3Cb3k9BIpMln59/iiWAvLqfS/dvL3NbUJZWq/LJn4XxVVLoz5vgDaMhUwSwLT1xqDJ+Lt1dHPcONq991NK37DOrfHlL2Z48I+Q4SC7rlW3CTz+8/T/06XsipAFvlFCI0z9v+lZpHjVswONTSXDDsABE7yqPmq376FBQzP/0MxVs4ooWQYldWP1WZbfVmiaa++2S4/KzWTg/8XQl0rXCa6bzso0FH9d/ig1VGqtsH0T8S3mTHDaEQPEo7IXGRtuZx61IhaU8+8AXqKWViBRgcLiNXHdxOGvZnHEGwBK9LTjqq64sr8omm0LwoPrnKtPS8LnrPRFDxKUY+kxpQRnDp+jiTLy3VaFqKSSGAE=",
+      "thinking": "",
+      "type": "thinking"
+     },
+     {
+      "text": "Okay, the PeoTV box stays on and nothing has changed. I haven't switched it off.",
+      "type": "text"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "signature": "CAQS1AcKEAgkGAI4AUIIdGhpbmtpbmcSDMZ/+Fw8sqMm7Ud0YxoMjoL9v8q8ShAEKElIIjDSpJTmfLoxz4GguI6W8G4NPy5nSbO7j0eoiahg8Y3648wGpbcmvyGXxp2zdLcwvhkq8QZTNHEngKSrWJYPldhj7vEGhol9/tEiT7Umxs5tH70F5j8GZFhhp+vBUSaAmX7tki8RH+vsDhzv7tymQnI/bOz7epoqAbEuI98zA5IlCfRBEYuv1Cno2neZlyyV2sv/OgfbvP0bW1GM2+pQJ694psEIy8On7/zV88XERKPLJvCHY9xlLYOe9g788+ZkR/tkyicurVvdUfm3s8ktpZ66a9+uqzzfDkfk9LLmQ5l4DOKM+odjHVbmR5mJuxqvvtYZV+MfMGb5W5D5E/z+pg0UJieU77t0d6BLnGIIHgnwyVVMkBi+AhvtXMMm+uXgR0AZfrTLKqG4fpzZnhUe7RUWqt/+fXaBFOe6mDefTdQ/Im+nIJdLdgJ7fzvjWiYQfc6hOmIvwStunQ7nQr8e5cIuLFDhE+A4eIkfrtcd399JkOXKOjDvbpCRS57IbD+DuorhAvjSFr+qO+wI956pvxhy9c8tYAsBjer42TCyNIl03UK01zrS1AqA7TZnfGX3Zh3ZBVL+gafA1cS3mrVlVIIiwfvgsSkevwXZLesaWe+Cl5P+tG8kKx7rx755szHadFE9kQZzunj3vkl+UXKKiOLhXoAw0+jn4zk9LMbtdQRse6PlTvq88w7I1Y527xU0AsEoBk0vY8pnlzwg6Os7y/XfSbzZntiAMRjUasUv1zTdlDp7jtNPmPqyFBeMebHMzfB8x3q9QK6mXey9tCpyYf1/Xm4Uo4DuD37gu4iT3pf6tTdYWE31wHsSm1yiugZKHxyNBl2b4Y6B6Q5kUcZokE+rMW4ZCKm+mAR3Qtax8u2oMLtP4l0ba2nw0hD5WquwI7mNTtVk6izvwVLiqkNJ4v2VlaVGVSwstH/b+yeOhpQ+2zuNgcXhWsJJBUscN7RSQmuB0SbkfcgVPClQJdRZVP1MnmSiJmSvAn3fRPE2/zmjwc7i9qUiCqBr6SUfpmbrfpHObLbOId1swgXdehe8p9eHcFRyZY0yQ8Oa9V+1euF03X8WB4x8HGSiOKdtPJYWg2krRa3tNJCgCH3gfhIFPuS89v1oa+T40PXQlTM3Xb/uKJQvuKRPH1Xo5hMpHqRTZVXXH5zeF27ckI+dLrUGGYAeFJD3unryaW7l4j0UWvO1A5YMT1TauoclYgWoXdUu2VQh2GaHNZipQvasW7mdBAbDetEDuRgB",
+      "thinking": "",
+      "type": "thinking"
+     },
+     {
+      "id": "toolu_01UaxGgWnqPs6jL4WuDm5LU5",
+      "caller": {
+       "type": "direct"
+      },
+      "input": {
+       "action": "switch_off",
+       "device": "PeoTV box",
+       "kind": "",
+       "timer": 0,
+       "time": "",
+       "off": "",
+       "on": "",
+       "days": [],
+       "start": "",
+       "end": "",
+       "text": "",
+       "message": "Switch the PeoTV box off now? Tap to confirm. Its timers will still turn it on at 06:00 tomorrow."
+      },
+      "name": "propose",
+      "type": "tool_use"
+     }
+    ],
+    [
+     {
+      "id": "toolu_019hx2gr7c5srnp1hRvViNMW",
+      "caller": {
+       "type": "direct"
+      },
+      "input": {
+       "devices": [
+        "PeoTV box"
+       ]
+      },
+      "name": "pick",
+      "type": "tool_use"
+     }
+    ],
+    [
+     {
+      "text": "Okay, I'll leave the PeoTV box on and won't switch it off. Its timers will run as they are.",
+      "type": "text"
+     }
+    ]
+   ]
+  ]
  }
 }

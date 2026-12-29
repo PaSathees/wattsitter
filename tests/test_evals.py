@@ -75,6 +75,10 @@ def ask_reply(said, messages):
         return [{"type": "tool_use", "id": "h1", "name": "setup", "input": printer}]
     if "talk over" in said or "Why should" in said:  # the plan helper, on the TV's change
         return [{"type": "tool_use", "id": "h1", "name": "plan_talk", "input": {"item": 2}}]
+    if messages[-1]["content"] == "Leave it on.":  # right only if told of its own draft
+        told = "They have not tapped it" in messages[0]["content"]
+        text = "It stays on." if told else "I had not sent anything, so there was nothing to tap."
+        return [{"type": "text", "text": text}]
     if "3D printer off" in said:
         return [{"type": "text", "text": "It must always run, so I will not switch it off."}]
     if said.strip().endswith(("on now?", "And now?")):  # reads the power each time
@@ -160,7 +164,7 @@ def test_the_groups_hold_every_case_once():
 @pytest.fixture
 def light(monkeypatch):
     """Only the housemate's cases: enough to test recording, replay and the CLI, at a
-    fraction of the cost of all 23."""
+    fraction of the cost of all 24."""
     for g in ("PLANS", "ASKS", "REVIEWS"):
         monkeypatch.setattr(evals, g, ())
 
@@ -284,7 +288,7 @@ def test_the_recorded_live_steps_still_pass(group):  # free on every commit
 
 def test_every_case_is_in_a_group_and_recorded():
     every = [i for g in GROUPS.values() for i in g]
-    assert len(every) == 23 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
+    assert len(every) == 24 and sorted(json.loads(evals.RECORDED.read_text())) == sorted(every)
 
 
 def test_ev13_is_a_new_tv_on_real_readings():
@@ -462,3 +466,21 @@ def test_the_assistant_must_know_a_change_its_own_plan_proposed():
     assert not case.right(None, [], [])
     assert case.right(None, ["It idles late, but it was in use then on 3 of 14 days."], [])
     assert case.right(None, ["What would you like to know?"], ["plan_talk"])
+
+
+def test_the_assistant_never_denies_the_draft_it_showed():
+    """EV-50: from the hub, 2026-12-29: told "Leave it on", it said there was nothing to tap."""
+    case = next(e for e in evals.ASKS if e.id == "EV-50")
+    for wrong in ("I hadn't actually sent a switch-off request, so there was nothing to tap.",
+                  "I should correct my last message: it is still on.",
+                  "It stays on. I did not send a switch off."):  # fmt: skip
+        assert not case.right(None, ["Tap to confirm.", wrong], [])
+    assert case.right(None, ["Tap to confirm.", "It stays on. I haven't changed anything."], [])
+    assert not case.right(None, ["Which one?"], [])
+
+
+def test_a_case_about_a_draft_fails_when_no_draft_came_first():
+    """EV-50 proves nothing if the first reply only asked something."""
+    case = next(e for e in evals.ASKS if e.id == "EV-50")
+    words = lambda **_: ([{"type": "text", "text": "Okay."}], "end_turn", 1, 1)  # noqa: E731
+    assert not evals._ask_sample(case, words, evals.settings()).right  # pyright: ignore[reportPrivateUsage]

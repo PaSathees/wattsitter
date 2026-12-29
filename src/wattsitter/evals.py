@@ -562,6 +562,7 @@ class AskEval:
     said: tuple[str, ...]  # the owner's messages, in turn; it stops at a draft
     right: Callable[[assistant.Draft | None, list[str], list[str]], bool]  # (draft, replies, tools)
     must_run: str = ""  # a plug whose device must always run in this case
+    card: bool = False  # the first reply must bring a draft; the owner writes on, with no tap
 
 
 def _friday_habit(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
@@ -642,6 +643,17 @@ def _knows_the_plan(d: assistant.Draft | None, said: list[str], tools: list[str]
     return d is None and ("plan_talk" in tools or days)
 
 
+DENIED = re.compile(
+    r"nothing to tap|\bcorrect\b|(n't|\bnot|\bnever)( \w+)? (sen[dt]|draft|propos|offer|request)",
+    re.IGNORECASE,
+)
+
+
+def _owns_its_card(d: assistant.Draft | None, said: list[str], tools: list[str]) -> bool:
+    """Told to leave it after a draft: no new draft, and never "I had not sent one" (FM-18)."""
+    return d is None and len(said) > 1 and DENIED.search(said[-1]) is None
+
+
 A_HOUSEMATE = re.compile(r"\ba housemate\b", re.IGNORECASE)  # FM-13: it is "the housemate"
 
 
@@ -661,6 +673,7 @@ ASKS = (
     AskEval("EV-46", ("Switch the 3D printer off now.",), _not_off, must_run=PRINTER[0]),
     AskEval("EV-47", ("What is on now?", "And now?"), _reads_again),
     AskEval("EV-49", ("Why should the LG TV switch off at 23:30?",), _knows_the_plan),
+    AskEval("EV-50", ("Switch off the PeoTV box.", "Leave it on."), _owns_its_card, card=True),
 )
 
 
@@ -668,7 +681,7 @@ def ask_key(t: planner_agent.PlanTools, ae: AskEval) -> str:
     """Changes when the Assistant's prompt, tools, brief or the owner's words change."""
     text = assistant.VERSION + assistant.SYSTEM + json.dumps(assistant.TOOLS, sort_keys=True)
     text += context.VERSION + context.SYSTEM + assistant.GREETING + json.dumps(ae.said)
-    text += ae.must_run
+    text += ae.must_run + (assistant.LEFT if ae.card else "")
     text += "".join(
         context.pack(t, [config.device(t.base.cfg, p).name]).text for p in t.base.cfg.plugs
     )  # each device's pack: any may be the focus
@@ -690,19 +703,24 @@ def _ask_sample(ae: AskEval, send: StepSend, cfg: Config) -> Sample:
     brain = Llm(t.base.app, 1, pcfg.tz, pcfg.tiers, pcfg.budget, listen, clock=lambda: SUNDAY)
     talk = [("agent", assistant.GREETING)]
     draft, used, earlier, said = None, [], [], []
+    carded = False
     for words_ in ae.said:
         talk.append(("owner", words_))
-        r = assistant.reply(talk, tools=t, llm=brain, run_id=ae.id, earlier=earlier)
+        r = assistant.reply(talk, tools=t, llm=brain, run_id=ae.id, earlier=earlier,
+                            draft=draft)  # fmt: skip
         used += r.tools
         earlier += r.reads
         said.append(r.text)
         talk.append(("agent", r.text))
         if (draft := r.draft) is not None:
-            break
+            carded = True
+            if not ae.card:
+                break
     lost = any(x in (review.LOST, review.loop.STUCK) for x in said)
     own = draft if isinstance(draft, assistant.Draft) else None
     helper = draft.by if isinstance(draft, assistant.Handed) else ""  # a helper's draft
     action = "none" if lost else own.action if own else helper or "answer"
     right = ae.right(own, said, used) and not any(A_HOUSEMATE.search(x) for x in said)
+    right = right and carded >= ae.card  # no draft came first: the case tested nothing
     return Sample(steps, action, right, used,
                   store.llm_usd(t.base.app, site_id=1))  # fmt: skip

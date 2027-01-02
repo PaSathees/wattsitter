@@ -27,7 +27,7 @@ Plain words for the codes and terms in these docs.
 | Logger | A small program that reads every plug once a minute into `energy.db` |
 | Watcher | Version 1: code that checks the readings every 15 minutes and records events. It never calls the AI. Becomes Signals in version 2 |
 | Event | Something worth a look: unusual use, a plug offline, lost contact with every plug, the logger stopped, a timer changed on a plug |
-| Agent | An AI model given a job and a few tools. Version 2: the housemate (signals), chat and the Planner, three agents on a shared base. Version 1 called them Responder, Assistant and Planner |
+| Agent | An AI model given a job and a few tools. Version 2 has four on a shared base: the housemate (signals), the Planner (the week), the Assistant (chat) and the setup agent (device cards). Version 1 called them Responder, Assistant and Planner |
 | Proposal | A suggested timer change, with its reason and savings, waiting for approval |
 | Actuator | The only code that writes to plugs, and only after approval |
 | Read-back | After a write, the Actuator reads the plug again to check the change took |
@@ -36,7 +36,7 @@ Plain words for the codes and terms in these docs.
 | Device card | One device: what is plugged in, its kind, room, must it run, notes. Filled by the setup chat |
 | Habit | Something normal for you, like "Desk 2 runs until 02:00 on Thursdays". Comes from your answers |
 | Signal | Something code found worth a look: left on, unusual use, automation drift, a new device, a plug offline. v2 name for an event |
-| Housemate agent | The agent that looks into a signal with tools, then ignores, notes, asks you, or proposes. One of three agents on a shared base |
+| Housemate agent | The agent that looks into a signal with tools, then ignores, notes or asks you. One of four agents on a shared base |
 | Question | What the agent asks you, with 2 or 3 choices. Each choice maps to an action code knows |
 | Automation drift | A timer keeps a plug on, but the device only draws standby: on for nothing |
 | Change point | The moment a plug's power pattern shifts for good, usually a new device on it |

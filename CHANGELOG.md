@@ -6,7 +6,7 @@ One line per phase. Details: `docs/` and the pull requests.
 
 Nothing yet.
 
-## 0.1.0 (2027-01-03)
+## 0.1.0 (2027-01-02)
 
 The first release. It has run in one home since November 2026, on 11 smart plugs. It watches, asks, plans the week towards a monthly carbon goal, and answers in chat. It changes a plug only after the owner's tap.
 

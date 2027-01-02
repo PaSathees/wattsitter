@@ -18,7 +18,7 @@ flowchart LR
   O -- "your tap" --> X["Actuator<br/>code"] --> P
 ```
 
-- **AI only when needed:** plain code checks the readings every few minutes. The AI runs only when it finds something, so a quiet day costs nothing.
+- **AI only when needed:** plain code checks the readings every five minutes and wakes an agent only when something looks odd. In December 2026 the AI calls cost about 25 US cents.
 - **A person decides:** every change is a proposal. Nothing reaches a plug without approval. It starts in watch-only mode: it suggests, but writes nothing.
 - **Code does the maths:** kWh, cost and carbon are worked out in code. The AI explains and suggests.
 - **Runs at the site:** one old laptop. Only the AI calls leave it, and on iPhone a message id that wakes the ntfy app.

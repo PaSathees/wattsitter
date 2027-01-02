@@ -4,6 +4,12 @@ One line per phase. Details: `docs/` and the pull requests.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.0 (2027-01-03)
+
+The first release. It has run in one home since November 2026, on 11 smart plugs. It watches, asks, plans the week towards a monthly carbon goal, and answers in chat. It changes a plug only after the owner's tap.
+
 - **The chat remembers the card it showed, 2026-12-29 (FM-18):** asked to switch off a TV, the chat showed the card; told "Leave it on", it said it had never sent one. It sees only the words of its old replies, not the card beside them. Now code tells it which card came with its last reply, and that you did not tap it. On that same chat it denied the card in 5 of 24 tries before, and in 0 of 24 after. New eval EV-50. Also ntfy 2.39.0, a security release.
 - **Two fixes from the walkthrough, 2026-12-29:** a draw too small to ask about (under 2 W, `on_w`) was dropped by the morning send, but by day it still went to the phone: Desk 2 asked at 1 W. Now both use the same rule, and by day it becomes a note. A question closed that way said "off by morning" while the device still drew 1 W; now it says "about 1 W by morning, too little to ask about". And before a switch off from a question or the chat, the plug's power is read: if it draws much more than when you were asked (its own learned step, 10 W to start with), you are told that someone may be using it, on the page and the phone, with Switch off anyway. It never refuses. The Devices switch has no such warning: its watts are beside it.
 - **See when it starts, waits and speaks, 2026-12-26:** nothing showed from the tap on the mic until it recorded, so the first words could be said too early: now it says "Starting the mic". And nothing showed while a reply was read aloud: now it says "Getting the voice ready", then "Speaking", with a Stop for that one reading (the speaker button still turns read aloud off). The line above the box no longer covers the end of the newest message.

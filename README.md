@@ -4,7 +4,7 @@
 
 Helps a small site meet a monthly carbon goal, starting with a home. The site's carbon comes from the electricity it uses, so plain code watches every smart plug all the time. When something looks off, an AI agent takes a look with what it knows about the home's devices and habits, and asks the owner a short question while it is happening. A person approves every change before it reaches a device.
 
-> Status: in development, running in one home. It watches and asks, plans each week towards the carbon goal, and answers questions; it changes a plug only after the owner's tap, and only a device the owner set to `write` (watch-only mode, on by default, records instead). Words and codes are explained in the [glossary](docs/glossary.md).
+> Status: first release (v0.1.0), running in one home. It watches and asks, plans each week towards the carbon goal, and answers questions; it changes a plug only after the owner's tap, and only a device the owner set to `write` (watch-only mode, on by default, records instead). Words and codes are explained in the [glossary](docs/glossary.md).
 
 ## How it works
 
